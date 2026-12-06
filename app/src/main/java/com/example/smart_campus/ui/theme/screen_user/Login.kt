@@ -37,7 +37,8 @@ import com.example.smart_campus.ui.theme.*
 fun LoginScreen(
     onLoginClick: (email: String, password: String) -> Unit = { _, _ -> },
     onForgotPasswordClick: () -> Unit = {},
-    onCreateAccountClick: () -> Unit = {}
+    onCreateAccountClick: () -> Unit = {},
+    isLoading: Boolean = false
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -229,6 +230,7 @@ fun LoginScreen(
                     //BUTTON LOG IN
                     Button(
                         onClick = { onLoginClick(email, password) },
+                        enabled = !isLoading,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp),
@@ -238,12 +240,21 @@ fun LoginScreen(
                             contentColor = Color.White
                         )
                     ) {
-                        Text(
-                            text = "LOG IN",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp
-                        )
+                        if (isLoading) {
+                            // Đang gọi API đăng nhập
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text(
+                                text = "LOG IN",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp
+                            )
+                        }
                     }
                 }
             }
@@ -269,4 +280,4 @@ fun LoginScreenPreview() {
     MaterialTheme {
         LoginScreen()
     }
-}
+}
