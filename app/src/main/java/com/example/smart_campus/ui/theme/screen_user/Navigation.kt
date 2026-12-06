@@ -18,7 +18,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.smart_campus.ui.theme.*
+import com.example.smart_campus.viewmodel.FacilitiesViewModel
 
 // Định nghĩa danh sách đường dẫn (Routes) của ứng dụng
 sealed class AppRoute(val route: String) {
@@ -178,9 +181,14 @@ fun UserMainScreen(
 
             // TAB 1: Facilities
             composable(AppRoute.Facilities.route) {
+                // Danh sách phòng thật: ViewModel -> Repository -> GET /api/facilities
+                val facilitiesViewModel: FacilitiesViewModel = viewModel(factory = FacilitiesViewModel.Factory)
+                val facilitiesState by facilitiesViewModel.uiState.collectAsStateWithLifecycle()
                 UserFacilitiesScreen(
                     userName = "Bimbim",
                     bottomPadding = innerPadding.calculateBottomPadding(),
+                    uiState = facilitiesState,
+                    onRetry = facilitiesViewModel::load,
                     onBackClick = { switchToTab(AppRoute.Home.route) },
                     onProfileClick = { switchToTab(AppRoute.Profile.route) },
                     onViewDetailsClick = { selectedFacility -> onOpenFacilityDetails(selectedFacility)

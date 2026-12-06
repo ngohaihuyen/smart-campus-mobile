@@ -27,12 +27,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.smart_campus.ui.theme.*
+import com.example.smart_campus.viewmodel.FacilitiesUiState
 
 data class UserFacilityUiModel(
     val id: String,
@@ -41,70 +43,70 @@ data class UserFacilityUiModel(
     val capacity: Int,
     val location: String,
     val description: String,
-    val isAvailableToday: Boolean = true,
-    val coverTint: Color = Color(0xFFD9E6E8)
+    val isAvailableToday: Boolean = true,      // operationalStatus == ACTIVE
+    val coverTint: Color = Color(0xFFD9E6E8),
+    val teacherOnly: Boolean = false,          // accessPolicy == TEACHER_ONLY
+    val statusNote: String? = null             // lý do khi phòng UNAVAILABLE
+)
+
+/** Dữ liệu mẫu chỉ dùng cho @Preview. Khi chạy app, danh sách lấy từ API (FacilitiesViewModel). */
+internal val previewFacilities = listOf(
+    UserFacilityUiModel(
+        id = "1",
+        name = "Phòng tự học A101",
+        category = "Study Room",
+        capacity = 30,
+        location = "Tầng 1, nhà A",
+        description = "Phòng học nhóm",
+        coverTint = Color(0xFFD6E6E8)
+    ),
+    UserFacilityUiModel(
+        id = "2",
+        name = "Hội trường B201",
+        category = "Auditorium",
+        capacity = 120,
+        location = "Tầng 2, nhà B",
+        description = "Phòng tổ chức sự kiện và kỳ thi",
+        coverTint = Color(0xFFDEE8E2),
+        teacherOnly = true
+    ),
+    UserFacilityUiModel(
+        id = "4",
+        name = "Phòng thí nghiệm C301",
+        category = "Laboratory",
+        capacity = 25,
+        location = "Tầng 3, nhà C",
+        description = "",
+        isAvailableToday = false,
+        coverTint = Color(0xFFE2E6EE),
+        teacherOnly = true,
+        statusNote = "Maintenance: Bảo trì định kỳ"
+    )
 )
 
 @Composable
 fun UserFacilitiesScreen(
     userName: String = "Bimbim",
     bottomPadding: Dp = 0.dp,
+    uiState: FacilitiesUiState = FacilitiesUiState.Success(previewFacilities),
+    onRetry: () -> Unit = {},
     onBackClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
     onViewDetailsClick: (UserFacilityUiModel) -> Unit = {}
 ) {
     var searchQuery by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf("All Spaces") }
-    var selectedCapacity by remember { mutableStateOf("Any Capacity") }
+    var selectedCategory by remember { mutableStateOf(ALL_CATEGORIES) }
+    var selectedCapacity by remember { mutableStateOf(ANY_CAPACITY) }
     var availableTodayOnly by remember { mutableStateOf(true) }
     var appliedQuery by remember { mutableStateOf("") }
+    var sort by remember { mutableStateOf(FacilitySort.NAME) }
 
-    val allFacilities = remember {
-        listOf(
-            UserFacilityUiModel(
-                id = "1",
-                name = "Lecture Hall 201",
-                category = "Lecture Hall",
-                capacity = 120,
-                location = "Building A, Floor 2",
-                description = "Equipped with dual projectors, advanced audio system, and climate control",
-                isAvailableToday = true,
-                coverTint = Color(0xFFD6E6E8)
-            ),
-            UserFacilityUiModel(
-                id = "2",
-                name = "Chemistry Lab C",
-                category = "Laboratory",
-                capacity = 30,
-                location = "Building A21, Floor 3",
-                description = "Modern analytical workstations, fume hoods, and safety eyewash stations",
-                isAvailableToday = true,
-                coverTint = Color(0xFFDEE8E2)
-            ),
-            UserFacilityUiModel(
-                id = "3",
-                name = "Seminar Room 102",
-                category = "Meeting Room",
-                capacity = 24,
-                location = "Building B, Floor 1",
-                description = "Interactive smart board, video conferencing camera, and modular seating",
-                isAvailableToday = false,
-                coverTint = Color(0xFFE2E6EE)
-            )
-        )
-    }
+    // Danh sách phòng thật từ GET /api/facilities
+    val allFacilities = (uiState as? FacilitiesUiState.Success)?.facilities.orEmpty()
+    val categories = remember(allFacilities) { categoryOptions(allFacilities) }
 
-    val filteredFacilities = remember(appliedQuery, selectedCategory, availableTodayOnly) {
-        allFacilities.filter { item ->
-            val matchesQuery = appliedQuery.isBlank() ||
-                    item.name.contains(appliedQuery, ignoreCase = true) ||
-                    item.location.contains(appliedQuery, ignoreCase = true) ||
-                    item.description.contains(appliedQuery, ignoreCase = true)
-            val matchesCategory = selectedCategory == "All Spaces" ||
-                    item.category.equals(selectedCategory, ignoreCase = true)
-            val matchesAvailability = !availableTodayOnly || item.isAvailableToday
-            matchesQuery && matchesCategory && matchesAvailability
-        }
+    val filteredFacilities = remember(allFacilities, appliedQuery, selectedCategory, selectedCapacity, availableTodayOnly, sort) {
+        filterFacilities(allFacilities, appliedQuery, selectedCategory, selectedCapacity, availableTodayOnly, sort)
     }
 
     Box(
@@ -251,18 +253,16 @@ fun UserFacilitiesScreen(
                                 label = selectedCategory,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
-                                    selectedCategory = when (selectedCategory) {
-                                        "All Spaces" -> "Lecture Hall"
-                                        "Lecture Hall" -> "Laboratory"
-                                        else -> "All Spaces"
-                                    }
+                                    // Xoay vòng: All Spaces -> các loại phòng có trong database -> All Spaces
+                                    val next = (categories.indexOf(selectedCategory) + 1) % categories.size
+                                    selectedCategory = categories[next]
                                 }
                             )
                             FilterDropdownChip(
                                 label = selectedCapacity,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
-                                    selectedCapacity = if (selectedCapacity == "Any Capacity") "50+ People" else "Any Capacity"
+                                    selectedCapacity = if (selectedCapacity == ANY_CAPACITY) LARGE_CAPACITY else ANY_CAPACITY
                                 }
                             )
                             AvailabilityToggleChip(
@@ -301,16 +301,24 @@ fun UserFacilitiesScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${filteredFacilities.size} facilities found",
+                        text = when (uiState) {
+                            is FacilitiesUiState.Loading -> "Loading facilities..."
+                            is FacilitiesUiState.Error -> "Could not load facilities"
+                            is FacilitiesUiState.Success -> "${filteredFacilities.size} facilities found"
+                        },
                         color = TextNavyDark,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
+                    // Bấm để đổi cách sắp xếp
                     Text(
-                        text = "Sort: Most Popular",
+                        text = "Sort: ${sort.label}",
                         color = TealAccent,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable {
+                            sort = if (sort == FacilitySort.NAME) FacilitySort.CAPACITY else FacilitySort.NAME
+                        }
                     )
                 }
 
@@ -318,26 +326,76 @@ fun UserFacilitiesScreen(
             }
 
             // --- PHẦN 2: DANH SÁCH THẺ PHÒNG ---
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                items(
-                    items = filteredFacilities,
-                    key = { it.id }
-                ) { facility ->
-                    UserFacilityCard(
-                        facility = facility,
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                        onViewDetailsClick = { onViewDetailsClick(facility) }
+            when (uiState) {
+                is FacilitiesUiState.Loading -> FacilitiesMessage(modifier = Modifier.weight(1f)) {
+                    CircularProgressIndicator(color = TealAccent)
+                }
+
+                is FacilitiesUiState.Error -> FacilitiesMessage(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = uiState.message,
+                        color = TextNavyDark,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
                     )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Button(
+                        onClick = onRetry,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary, contentColor = Color.White)
+                    ) {
+                        Text(text = "Try again", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                is FacilitiesUiState.Success -> if (filteredFacilities.isEmpty()) {
+                    FacilitiesMessage(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (allFacilities.isEmpty()) "No facilities yet" else "No facilities match your filters",
+                            color = TextMuted,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        items(
+                            items = filteredFacilities,
+                            key = { it.id }
+                        ) { facility ->
+                            UserFacilityCard(
+                                facility = facility,
+                                modifier = Modifier.padding(horizontal = 20.dp),
+                                onViewDetailsClick = { onViewDetailsClick(facility) }
+                            )
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+/** Khung giữa màn hình cho trạng thái đang tải / lỗi / danh sách rỗng. */
+@Composable
+private fun FacilitiesMessage(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        content = content
+    )
 }
 
 @Composable
@@ -519,14 +577,38 @@ private fun UserFacilityCard(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 // Mô tả ngắn
-                Text(
-                    text = facility.description,
-                    color = TextMuted,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (facility.description.isNotBlank()) {
+                    Text(
+                        text = facility.description,
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                // Phòng chỉ giảng viên được đặt (accessPolicy = TEACHER_ONLY)
+                if (facility.teacherOnly) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Teachers only",
+                        color = NavyPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                // Phòng đang ngừng hoạt động (operationalStatus = UNAVAILABLE) + lý do
+                facility.statusNote?.let { note ->
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = note,
+                        color = Color(0xFFB3261E),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(14.dp))
 
