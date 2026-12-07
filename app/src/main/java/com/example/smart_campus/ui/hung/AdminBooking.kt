@@ -32,7 +32,7 @@ fun AdminBookingScreen(
     var search by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(BookingFilter.PENDING) }
     var rejectId by remember { mutableStateOf<String?>(null) }
-    var rejectReason by remember { mutableStateOf("") }
+    var approveId by remember { mutableStateOf<String?>(null) }
     val visible = bookings.filter { booking ->
         val matchStatus = when (filter) {
             BookingFilter.PENDING -> booking.status == BookingStatus.PENDING
@@ -86,26 +86,19 @@ fun AdminBookingScreen(
         items(visible, key = { it.id }) { booking ->
             Box(Modifier.padding(horizontal = 14.dp)) {
                 AdminBookingCard(booking, onOpen = { onOpenDetail(booking.id) },
-                    onApprove = { onApprove(booking.id) }, onReject = {
-                        rejectId = booking.id; rejectReason = ""
-                    })
+                    onApprove = { approveId = booking.id }, onReject = { rejectId = booking.id })
             }
         }
     }
-    if (rejectId != null) {
-        AlertDialog(onDismissRequest = { rejectId = null }, title = { Text("Decline booking") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("A rejection reason is required by the project rules.", fontSize = 12.sp)
-                    OutlinedTextField(rejectReason, onValueChange = { rejectReason = it },
-                        label = { Text("Rejection reason") }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = rejectReason.isNotBlank(), onClick = {
-                    rejectId?.let { onReject(it, rejectReason.trim()) }; rejectId = null
-                }) { Text("Decline") }
-            }, dismissButton = { TextButton(onClick = { rejectId = null }) { Text("Cancel") } })
+    approveId?.let { id ->
+        AdminApproveDialog(bookingId = id, onDismiss = { approveId = null }, onConfirm = {
+            onApprove(id); approveId = null
+        })
+    }
+    rejectId?.let { id ->
+        AdminRejectDialog(onDismiss = { rejectId = null }, onConfirm = { reason ->
+            onReject(id, reason); rejectId = null
+        })
     }
 }
 
