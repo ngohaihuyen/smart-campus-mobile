@@ -1,6 +1,5 @@
 package com.example.smart_campus.ui.theme.screen_user
 
-import android.util.Patterns
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -21,12 +20,18 @@ import androidx.navigation.compose.rememberNavController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.smart_campus.ui.theme.*
+import com.example.smart_campus.data.repository.AuthRepository
+import com.example.smart_campus.model.network.RetrofitClient
+import com.example.smart_campus.ui.hung.HungAdminNavigation
 import com.example.smart_campus.viewmodel.FacilitiesViewModel
+import com.example.smart_campus.viewmodel.LoginUiState
+import com.example.smart_campus.viewmodel.LoginViewModel
 
 // Định nghĩa danh sách đường dẫn (Routes) của ứng dụng
 sealed class AppRoute(val route: String) {
     data object Login : AppRoute("login")
     data object UserMain : AppRoute("user_main")
+    data object AdminMain : AppRoute("admin_main")
 
     // 4 tab bên trong giao diện User
     data object Home : AppRoute("tab_home")
@@ -48,36 +53,47 @@ fun AppNavGraph() {
         navController = rootNavController,
         startDestination = AppRoute.Login.route
     ) {
-        // 1. Màn hình Đăng nhập
+        // 1. Màn hình Đăng nhập: LoginViewModel -> AuthRepository -> POST /api/auth/login
         composable(AppRoute.Login.route) {
-            LoginScreen(
-                onLoginClick = { rawEmail, password ->
-                    val email = rawEmail.trim().lowercase()
-                    when {
-                        email.isEmpty() || !Patterns.EMAIL_ADDRESS.matcher(email).matches() -> {
-                            Toast.makeText(context, "Vui lòng nhập email hợp lệ", Toast.LENGTH_SHORT).show()
+            val loginViewModel: LoginViewModel = viewModel(factory = LoginViewModel.Factory)
+            val loginState by loginViewModel.uiState.collectAsStateWithLifecycle()
+
+            LaunchedEffect(loginState) {
+                when (val state = loginState) {
+                    is LoginUiState.Success -> {
+                        Toast.makeText(context, "Xin chào ${state.user.fullName}", Toast.LENGTH_SHORT).show()
+                        // ADMIN -> giao diện Admin, STUDENT/TEACHER -> giao diện User; xóa Login khỏi lịch sử Back
+                        val target = if (state.user.role == "ADMIN") AppRoute.AdminMain.route else AppRoute.UserMain.route
+                        rootNavController.navigate(target) {
+                            popUpTo(AppRoute.Login.route) { inclusive = true }
                         }
-                        !email.endsWith("@usth.edu.vn") -> {
-                            Toast.makeText(context, "Chỉ chấp nhận email @usth.edu.vn", Toast.LENGTH_SHORT).show()
-                        }
-                        password.length < 6 -> {
-                            Toast.makeText(context, "Mật khẩu tối thiểu 6 ký tự", Toast.LENGTH_SHORT).show()
-                        }
-                        else -> {
-                            // Chuyển sang Dashboard và xóa Login khỏi lịch sử Back
-                            rootNavController.navigate(AppRoute.UserMain.route) {
-                                popUpTo(AppRoute.Login.route) { inclusive = true }
-                            }
-                        }
+                        loginViewModel.onStateHandled()
                     }
+                    is LoginUiState.Error -> {
+                        Toast.makeText(context, state.message, Toast.LENGTH_SHORT).show()
+                        loginViewModel.onStateHandled()
+                    }
+                    else -> Unit
                 }
+            }
+
+            LoginScreen(
+                onLoginClick = { email, password -> loginViewModel.login(email, password) },
+                isLoading = loginState is LoginUiState.Loading
             )
+        }
+
+        // Giao diện Admin (sau khi đăng nhập bằng tài khoản ADMIN)
+        composable(AppRoute.AdminMain.route) {
+            HungAdminNavigation()
         }
 
         // 2. Cụm giao diện chính của User
         composable(AppRoute.UserMain.route) {
             UserMainScreen(
                 onLogout = {
+                    // Xóa JWT đã lưu rồi quay về Login
+                    AuthRepository(RetrofitClient.apiService, RetrofitClient.getTokenStore()).logout()
                     rootNavController.navigate(AppRoute.Login.route) {
                         popUpTo(0) { inclusive = true }
                     }
@@ -247,4 +263,4 @@ private fun TabPlaceholderScreen(title: String) {
             color = TextNavyDark
         )
     }
-}
+}
