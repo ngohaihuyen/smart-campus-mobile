@@ -40,6 +40,7 @@ fun AdminAddFacilityScreen(
     var unavailableNote by remember(initialFacility?.id) { mutableStateOf(initialFacility?.unavailableNote.orEmpty()) }
     val selectedEquipment = remember(initialFacility?.id) { mutableStateListOf<String>() }
     var showError by remember { mutableStateOf(false) }
+    var showSaveConfirm by remember { mutableStateOf(false) }
     val capacityInt = capacity.toIntOrNull()
     val valid = name.isNotBlank() && type.isNotBlank() && location.isNotBlank() &&
         capacityInt != null && capacityInt > 0 &&
@@ -155,17 +156,7 @@ fun AdminAddFacilityScreen(
                         contentPadding = PaddingValues(0.dp)) { Text("Cancel", fontSize = 12.sp) }
                     Button(onClick = {
                         showError = true
-                        if (valid) onSave(
-                            AdminFacility(
-                                id = initialFacility?.id ?: 0,
-                                name = name.trim(), type = type.trim(), location = location.trim(),
-                                capacity = capacityInt ?: 0, description = description.trim(),
-                                accessPolicy = initialFacility?.accessPolicy ?: AccessPolicy.ALL,
-                                operationalStatus = if (active) FacilityStatus.ACTIVE else FacilityStatus.UNAVAILABLE,
-                                unavailableReason = if (active) null else unavailableReason,
-                                unavailableNote = if (!active && unavailableReason == "OTHER") unavailableNote.trim() else null
-                            )
-                        )
+                        if (valid) showSaveConfirm = true
                     }, modifier = Modifier.weight(1f).height(42.dp),
                         shape = RoundedCornerShape(25.dp),
                         contentPadding = PaddingValues(0.dp),
@@ -175,6 +166,23 @@ fun AdminAddFacilityScreen(
             }
         }
     }
+    if (showSaveConfirm) {
+        AdminSaveFacilityDialog(isEditing = initialFacility != null,
+            onDismiss = { showSaveConfirm = false }, onConfirm = {
+                showSaveConfirm = false
+                onSave(AdminFacility(
+                                id = initialFacility?.id ?: 0,
+                                name = name.trim(), type = type.trim(), location = location.trim(),
+                                capacity = capacityInt ?: 0, description = description.trim(),
+                                accessPolicy = initialFacility?.accessPolicy ?: AccessPolicy.ALL,
+                                operationalStatus = if (active) FacilityStatus.ACTIVE else FacilityStatus.UNAVAILABLE,
+                                unavailableReason = if (active) null else unavailableReason,
+                                unavailableNote = if (!active && unavailableReason == "OTHER") unavailableNote.trim() else null
+                            )
+                        )
+            })
+    }
+
 }
 
 @Composable

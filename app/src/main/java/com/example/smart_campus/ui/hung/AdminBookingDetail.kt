@@ -24,7 +24,7 @@ fun AdminBookingDetailScreen(
     modifier: Modifier = Modifier
 ) {
     var showReject by remember { mutableStateOf(false) }
-    var reason by remember { mutableStateOf("") }
+    var showApprove by remember { mutableStateOf(false) }
     Column(modifier.fillMaxSize().background(AdminColors.Background)) {
         AdminHeader("Booking Details", "Review booking information", onBack)
         if (booking == null) {
@@ -74,21 +74,21 @@ fun AdminBookingDetailScreen(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { showReject = true }, modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp)) { Text("Reject Booking", color = AdminColors.Red, fontSize = 11.sp) }
-                        FilledPrimaryButton("Approve Reservation", onClick = { onApprove(booking.id) }, modifier = Modifier.weight(1f))
+                        FilledPrimaryButton("Approve Reservation", onClick = { showApprove = true }, modifier = Modifier.weight(1f))
                     }
                 }
             }
         }
     }
+    if (showApprove && booking != null) {
+        AdminApproveDialog(bookingId = booking.id, onDismiss = { showApprove = false }, onConfirm = {
+            onApprove(booking.id); showApprove = false
+        })
+    }
     if (showReject && booking != null) {
-        AlertDialog(onDismissRequest = { showReject = false },
-            title = { Text("Reject booking") },
-            text = { OutlinedTextField(reason, onValueChange = { reason = it },
-                label = { Text("Rejection reason (required)") }, modifier = Modifier.fillMaxWidth()) },
-            confirmButton = { TextButton(enabled = reason.isNotBlank(), onClick = {
-                onReject(booking.id, reason.trim()); showReject = false
-            }) { Text("Reject") } },
-            dismissButton = { TextButton(onClick = { showReject = false }) { Text("Cancel") } })
+        AdminRejectDialog(onDismiss = { showReject = false }, onConfirm = { reason ->
+            onReject(booking.id, reason); showReject = false
+        })
     }
 }
 
