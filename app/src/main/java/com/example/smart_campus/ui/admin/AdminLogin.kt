@@ -1,4 +1,4 @@
-package com.example.smart_campus.ui.hung
+package com.example.smart_campus.ui.admin
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.sp
 
 /** Chỉ là UI test. KHÔNG phải đăng nhập bảo mật, không gọi API/JWT. */
 @Composable
-fun HungLogin(
+fun AdminLogin(
     onLoginDemo: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -79,6 +79,6 @@ fun HungLogin(
     }
 }
 
-@Preview(name = "Hung - Login UI", showBackground = true, widthDp = 390, heightDp = 844)
+@Preview(name = "Admin - Login UI", showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
-private fun HungLoginPreview() { MaterialTheme { HungLogin(onLoginDemo = {}) } }
+private fun AdminLoginPreview() { MaterialTheme { AdminLogin(onLoginDemo = {}) } }
