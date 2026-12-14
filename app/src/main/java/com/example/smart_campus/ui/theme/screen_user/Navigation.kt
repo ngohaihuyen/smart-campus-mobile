@@ -22,7 +22,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.smart_campus.ui.theme.*
 import com.example.smart_campus.data.repository.AuthRepository
 import com.example.smart_campus.model.network.RetrofitClient
-import com.example.smart_campus.ui.hung.HungAdminNavigation
+import com.example.smart_campus.ui.admin.AdminNavigation
 import com.example.smart_campus.viewmodel.FacilitiesViewModel
 import com.example.smart_campus.viewmodel.LoginUiState
 import com.example.smart_campus.viewmodel.LoginViewModel
@@ -85,7 +85,7 @@ fun AppNavGraph() {
 
         // Giao diện Admin (sau khi đăng nhập bằng tài khoản ADMIN)
         composable(AppRoute.AdminMain.route) {
-            HungAdminNavigation()
+            AdminNavigation()
         }
 
         // 2. Cụm giao diện chính của User
