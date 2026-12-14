@@ -1,4 +1,4 @@
-package com.example.smart_campus.ui.hung
+package com.example.smart_campus.ui.admin
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
