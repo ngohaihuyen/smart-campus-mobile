@@ -38,6 +38,7 @@ sealed class AppRoute(val route: String) {
     data object Home : AppRoute("tab_home")
     data object Facilities : AppRoute("tab_facilities")
     data object Bookings : AppRoute("tab_bookings")
+    data object BookingHistory : AppRoute("user_booking_history")
     data object Profile : AppRoute("tab_profile")
     // tab màn chi tiết phòng
     data object FacilityDetails : AppRoute("facility_details")
@@ -148,10 +149,22 @@ fun UserMainScreen(
         AppRoute.Bookings.route,
         AppRoute.Profile.route
     )
-    val selectedIndex = tabRoutes.indexOf(currentRoute).coerceAtLeast(0)
+    val selectedRoute = if (currentRoute == AppRoute.BookingHistory.route) {
+        AppRoute.Bookings.route
+    } else {
+        currentRoute
+    }
+    val selectedIndex = tabRoutes.indexOf(selectedRoute).coerceAtLeast(0)
+
+    fun openBookingHistory() {
+        tabNavController.navigate(AppRoute.BookingHistory.route) { launchSingleTop = true }
+    }
 
     // Hàm chuyển tab chuẩn Material 3 (không tạo chồng nhiều bản sao màn hình)
     fun switchToTab(route: String) {
+        if (tabNavController.currentDestination?.route == AppRoute.BookingHistory.route) {
+            tabNavController.popBackStack()
+        }
         tabNavController.navigate(route) {
             popUpTo(tabNavController.graph.findStartDestination().id) {
                 saveState = true
@@ -191,33 +204,34 @@ fun UserMainScreen(
                     bottomPadding = innerPadding.calculateBottomPadding(),
                     onProfileClick = { switchToTab(AppRoute.Profile.route) },
                     onBookFacilityClick = { switchToTab(AppRoute.Facilities.route) },
-                    onViewAllBookingsClick = { switchToTab(AppRoute.Bookings.route) },
+                    onViewAllBookingsClick = ::openBookingHistory,
                     onBookingItemClick = { onOpenFacilityDetails(null) }
                 )
             }
 
-            // TAB 1: Facilities
-            composable(AppRoute.Facilities.route) {
-                // Danh sách phòng thật: ViewModel -> Repository -> GET /api/facilities
-                val facilitiesViewModel: FacilitiesViewModel = viewModel(factory = FacilitiesViewModel.Factory)
-                val facilitiesState by facilitiesViewModel.uiState.collectAsStateWithLifecycle()
-                UserFacilitiesScreen(
-                    userName = "Bimbim",
-                    bottomPadding = innerPadding.calculateBottomPadding(),
-                    uiState = facilitiesState,
-                    onRetry = facilitiesViewModel::load,
-                    onBackClick = { switchToTab(AppRoute.Home.route) },
-                    onProfileClick = { switchToTab(AppRoute.Profile.route) },
-                    onViewDetailsClick = { selectedFacility -> onOpenFacilityDetails(selectedFacility)
-                    }
-                )
+            // Both tabs use the facility picker and open the same reservation form.
+            for (route in listOf(AppRoute.Facilities, AppRoute.Bookings)) {
+                composable(route.route) {
+                    // Danh sách phòng thật: ViewModel -> Repository -> GET /api/facilities
+                    val facilitiesViewModel: FacilitiesViewModel = viewModel(factory = FacilitiesViewModel.Factory)
+                    val facilitiesState by facilitiesViewModel.uiState.collectAsStateWithLifecycle()
+                    UserFacilitiesScreen(
+                        userName = "Bimbim",
+                        bottomPadding = innerPadding.calculateBottomPadding(),
+                        uiState = facilitiesState,
+                        onRetry = facilitiesViewModel::load,
+                        onBackClick = { switchToTab(AppRoute.Home.route) },
+                        onProfileClick = { switchToTab(AppRoute.Profile.route) },
+                        onViewDetailsClick = onOpenFacilityDetails,
+                        onOpenBookingHistory = if (route == AppRoute.Bookings) ::openBookingHistory else null
+                    )
+                }
             }
 
-            // TAB 2: Bookings
-            composable(AppRoute.Bookings.route) {
+            composable(AppRoute.BookingHistory.route) {
                 BookingHistoryScreen(
                     admin = false,
-                    onBack = { switchToTab(AppRoute.Home.route) },
+                    onBack = { tabNavController.popBackStack() },
                     modifier = Modifier.padding(innerPadding)
                 )
             }

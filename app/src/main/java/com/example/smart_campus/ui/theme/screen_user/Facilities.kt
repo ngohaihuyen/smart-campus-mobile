@@ -1,5 +1,6 @@
 package com.example.smart_campus.ui.theme.screen_user
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -92,7 +93,8 @@ fun UserFacilitiesScreen(
     onRetry: () -> Unit = {},
     onBackClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
-    onViewDetailsClick: (UserFacilityUiModel) -> Unit = {}
+    onViewDetailsClick: (UserFacilityUiModel) -> Unit = {},
+    onOpenBookingHistory: (() -> Unit)? = null
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(ALL_CATEGORIES) }
@@ -159,6 +161,16 @@ fun UserFacilitiesScreen(
                         )
                     }
 
+                    if (onOpenBookingHistory != null) {
+                        OutlinedButton(
+                            onClick = onOpenBookingHistory,
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                        ) {
+                            Text("History")
+                        }
+                    }
+
                     Row(
                         modifier = Modifier
                             .height(34.dp)
@@ -193,7 +205,7 @@ fun UserFacilitiesScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Facilities",
+                    text = if (onOpenBookingHistory == null) "Facilities" else "Book a Room",
                     color = Color.White,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold
