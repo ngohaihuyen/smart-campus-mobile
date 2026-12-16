@@ -1,16 +1,13 @@
 package com.example.smart_campus.ui.hung
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import com.example.smart_campus.ui.BookingHistoryScreen
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import com.example.smart_campus.ui.BookingHistoryScreen
 
 /**
  * CHI DIEU HUONG: file nay khong ve noi dung cua tung man hinh.
@@ -74,14 +71,13 @@ fun HungAdminNavigation(
                 AdminPage.HOME -> AdminHomeScreen(bookings, facilities.size,
                     onOpenBooking = { page = AdminPage.BOOKING },
                     onOpenFacilities = { page = AdminPage.FACILITIES })
-                AdminPage.BOOKING -> Column {
-                    TextButton(onClick = { page = AdminPage.BOOKING_HISTORY }) {
-                        Text("Booking History")
-                    }
-                    AdminBookingScreen(bookings,
-                        onOpenDetail = { selectedBookingId = it; page = AdminPage.BOOKING_DETAIL },
-                        onApprove = { approve(it) }, onReject = { id, reason -> reject(id, reason) })
-                }
+                AdminPage.BOOKING -> AdminBookingScreen(
+                    bookings = bookings,
+                    onOpenDetail = { selectedBookingId = it; page = AdminPage.BOOKING_DETAIL },
+                    onApprove = { approve(it) },
+                    onReject = { id, reason -> reject(id, reason) },
+                    onOpenHistory = { page = AdminPage.BOOKING_HISTORY }
+                )
                 AdminPage.BOOKING_HISTORY -> BookingHistoryScreen(
                     admin = true,
                     onBack = { page = AdminPage.BOOKING }
