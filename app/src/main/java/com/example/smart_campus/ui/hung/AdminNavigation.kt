@@ -1,6 +1,10 @@
 package com.example.smart_campus.ui.hung
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import com.example.smart_campus.ui.BookingHistoryScreen
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -15,7 +19,7 @@ import androidx.compose.ui.Modifier
  * Trang thai nay chi la demo, chua goi API.
  */
 enum class AdminTab { HOME, BOOKING, FACILITIES, PROFILE }
-private enum class AdminPage { HOME, BOOKING, FACILITIES, PROFILE, BOOKING_DETAIL, ADD_FACILITY }
+private enum class AdminPage { HOME, BOOKING, FACILITIES, PROFILE, BOOKING_DETAIL, BOOKING_HISTORY, ADD_FACILITY }
 
 @Composable
 fun HungAdminNavigation(
@@ -47,13 +51,13 @@ fun HungAdminNavigation(
     }
     val mainTab = when (page) {
         AdminPage.HOME -> AdminTab.HOME
-        AdminPage.BOOKING, AdminPage.BOOKING_DETAIL -> AdminTab.BOOKING
+        AdminPage.BOOKING, AdminPage.BOOKING_DETAIL, AdminPage.BOOKING_HISTORY -> AdminTab.BOOKING
         AdminPage.FACILITIES, AdminPage.ADD_FACILITY -> AdminTab.FACILITIES
         AdminPage.PROFILE -> AdminTab.PROFILE
     }
-    val isDetail = page == AdminPage.BOOKING_DETAIL || page == AdminPage.ADD_FACILITY
+    val isDetail = page == AdminPage.BOOKING_DETAIL || page == AdminPage.BOOKING_HISTORY || page == AdminPage.ADD_FACILITY
     BackHandler(enabled = isDetail) {
-        page = if (page == AdminPage.BOOKING_DETAIL) AdminPage.BOOKING else AdminPage.FACILITIES
+        page = if (page == AdminPage.ADD_FACILITY) AdminPage.FACILITIES else AdminPage.BOOKING
     }
     Scaffold(modifier = modifier, containerColor = AdminColors.Background,
         bottomBar = { AdminBottomBar(mainTab) { tab ->
@@ -70,9 +74,18 @@ fun HungAdminNavigation(
                 AdminPage.HOME -> AdminHomeScreen(bookings, facilities.size,
                     onOpenBooking = { page = AdminPage.BOOKING },
                     onOpenFacilities = { page = AdminPage.FACILITIES })
-                AdminPage.BOOKING -> AdminBookingScreen(bookings,
-                    onOpenDetail = { selectedBookingId = it; page = AdminPage.BOOKING_DETAIL },
-                    onApprove = { approve(it) }, onReject = { id, reason -> reject(id, reason) })
+                AdminPage.BOOKING -> Column {
+                    TextButton(onClick = { page = AdminPage.BOOKING_HISTORY }) {
+                        Text("Booking History")
+                    }
+                    AdminBookingScreen(bookings,
+                        onOpenDetail = { selectedBookingId = it; page = AdminPage.BOOKING_DETAIL },
+                        onApprove = { approve(it) }, onReject = { id, reason -> reject(id, reason) })
+                }
+                AdminPage.BOOKING_HISTORY -> BookingHistoryScreen(
+                    admin = true,
+                    onBack = { page = AdminPage.BOOKING }
+                )
                 AdminPage.FACILITIES -> AdminFacilitiesScreen(
                     facilities = facilities,
                     onAddFacility = { editingFacilityId = null; page = AdminPage.ADD_FACILITY },

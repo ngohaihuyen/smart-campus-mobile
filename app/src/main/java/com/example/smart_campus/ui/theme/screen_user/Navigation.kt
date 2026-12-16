@@ -23,6 +23,7 @@ import com.example.smart_campus.ui.theme.*
 import com.example.smart_campus.data.repository.AuthRepository
 import com.example.smart_campus.model.network.RetrofitClient
 import com.example.smart_campus.ui.hung.HungAdminNavigation
+import com.example.smart_campus.ui.BookingHistoryScreen
 import com.example.smart_campus.viewmodel.FacilitiesViewModel
 import com.example.smart_campus.viewmodel.LoginUiState
 import com.example.smart_campus.viewmodel.LoginViewModel
@@ -214,25 +215,10 @@ fun UserMainScreen(
 
             // TAB 2: Bookings
             composable(AppRoute.Bookings.route) {
-                MyBookingsScreen(
-                    userName = "BimBim",
-                    bottomPadding = innerPadding.calculateBottomPadding(),
-                    onBackClick = { switchToTab(AppRoute.Home.route) },
-                    onProfileClick = { switchToTab(AppRoute.Profile.route) },
-                    onBrowseFacilitiesClick = { switchToTab(AppRoute.Facilities.route) },
-                    onViewBookingClick = { reservation ->
-                        // Chuyển sang màn hình chi tiết của phòng đã đặt
-                        onOpenFacilityDetails(
-                            UserFacilityUiModel(
-                                id = reservation.id,
-                                name = reservation.facilityName,
-                                category = reservation.category,
-                                capacity = 60,
-                                location = "Campus Building",
-                                description = "Reserved on ${reservation.date} (${reservation.timeSlot})"
-                            )
-                        )
-                    }
+                BookingHistoryScreen(
+                    admin = false,
+                    onBack = { switchToTab(AppRoute.Home.route) },
+                    modifier = Modifier.padding(innerPadding)
                 )
             }
 
