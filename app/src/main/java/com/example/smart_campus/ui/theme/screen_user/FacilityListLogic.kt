@@ -10,6 +10,9 @@ const val ALL_CATEGORIES = "All Spaces"
 const val ANY_CAPACITY = "Any Capacity"
 const val LARGE_CAPACITY = "50+ People"
 const val LARGE_CAPACITY_MIN = 50
+const val ALL_LOCATIONS = "All Locations"
+const val ANY_DATE = "Any Date"
+const val ANY_TIME = "Any Time"
 
 enum class FacilitySort(val label: String) {
     NAME("Name A–Z"),
@@ -64,7 +67,15 @@ fun Facility.toUiModel(): UserFacilityUiModel {
 fun categoryOptions(facilities: List<UserFacilityUiModel>): List<String> =
     listOf(ALL_CATEGORIES) + facilities.map { it.category }.distinct().sorted()
 
-/** Tìm kiếm + lọc + sắp xếp trên app (API F01 chỉ lọc type / operationalStatus). */
+/** Các lựa chọn của nút địa điểm: "All Locations" + các địa điểm có trong dữ liệu thật. */
+fun locationOptions(facilities: List<UserFacilityUiModel>): List<String> =
+    listOf(ALL_LOCATIONS) + facilities.map { it.location }.filter { it.isNotBlank() }.distinct().sortedWith(VIETNAMESE_ORDER)
+
+/**
+ * Tìm kiếm + lọc + sắp xếp trên app (API F01 chỉ lọc type / operationalStatus).
+ * [location]: chỉ giữ phòng ở địa điểm này. [freeIds]: != null -> chỉ giữ phòng còn trống
+ * trong khung giờ người dùng chọn (kết quả từ FreeRoomsViewModel).
+ */
 fun filterFacilities(
     facilities: List<UserFacilityUiModel>,
     query: String,
@@ -72,6 +83,8 @@ fun filterFacilities(
     capacity: String,
     availableOnly: Boolean,
     sort: FacilitySort,
+    location: String = ALL_LOCATIONS,
+    freeIds: Set<String>? = null,
 ): List<UserFacilityUiModel> {
     val q = query.trim()
     val filtered = facilities.filter { item ->
@@ -83,7 +96,9 @@ fun filterFacilities(
         val matchesCategory = category == ALL_CATEGORIES || item.category.equals(category, ignoreCase = true)
         val matchesCapacity = capacity != LARGE_CAPACITY || item.capacity >= LARGE_CAPACITY_MIN
         val matchesAvailability = !availableOnly || item.isAvailableToday
-        matchesQuery && matchesCategory && matchesCapacity && matchesAvailability
+        val matchesLocation = location == ALL_LOCATIONS || item.location == location
+        val matchesFreeTime = freeIds == null || item.id in freeIds
+        matchesQuery && matchesCategory && matchesCapacity && matchesAvailability && matchesLocation && matchesFreeTime
     }
     val byName = compareBy<UserFacilityUiModel, String>(VIETNAMESE_ORDER) { it.name }
     return when (sort) {

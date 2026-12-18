@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.smart_campus.ui.theme.*
 import com.example.smart_campus.viewmodel.FacilitiesUiState
+import com.example.smart_campus.viewmodel.FreeRoomsState
 
 data class UserFacilityUiModel(
     val id: String,
@@ -92,7 +93,11 @@ fun UserFacilitiesScreen(
     onRetry: () -> Unit = {},
     onBackClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
-    onViewDetailsClick: (UserFacilityUiModel) -> Unit = {}
+    onViewDetailsClick: (UserFacilityUiModel) -> Unit = {},
+    // Lọc phòng còn trống theo ngày + giờ (FreeRoomsViewModel)
+    freeRoomsState: FreeRoomsState = FreeRoomsState.Off,
+    onCheckFreeRooms: (facilityIds: List<String>, epochDay: Long, startMinute: Int, endMinute: Int) -> Unit = { _, _, _, _ -> },
+    onClearFreeRooms: () -> Unit = {}
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(ALL_CATEGORIES) }
@@ -100,13 +105,40 @@ fun UserFacilitiesScreen(
     var availableTodayOnly by remember { mutableStateOf(true) }
     var appliedQuery by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf(FacilitySort.NAME) }
+    var selectedLocation by remember { mutableStateOf(ALL_LOCATIONS) }
+    var selectedDay by remember { mutableStateOf<Long?>(null) }        // null = Any Date
+    var selectedStartMinute by remember { mutableStateOf<Int?>(null) } // null = Any Time; khung 1 tiếng
 
     // Danh sách phòng thật từ GET /api/facilities
     val allFacilities = (uiState as? FacilitiesUiState.Success)?.facilities.orEmpty()
     val categories = remember(allFacilities) { categoryOptions(allFacilities) }
+    val locations = remember(allFacilities) { locationOptions(allFacilities) }
+    val today = remember { campusDay(System.currentTimeMillis()) }
+    val dayChoices = remember(today) { (0 until BOOKING_DAYS_AHEAD).map { today + it } }
+    val hourChoices = remember { (DEFAULT_OPENING_MINUTES until DEFAULT_CLOSING_MINUTES step 60).toList() }
 
-    val filteredFacilities = remember(allFacilities, appliedQuery, selectedCategory, selectedCapacity, availableTodayOnly, sort) {
-        filterFacilities(allFacilities, appliedQuery, selectedCategory, selectedCapacity, availableTodayOnly, sort)
+    // Chọn đủ ngày + giờ -> hỏi backend phòng nào còn trống; bỏ chọn -> thôi lọc
+    LaunchedEffect(selectedDay, selectedStartMinute, allFacilities) {
+        val day = selectedDay
+        val start = selectedStartMinute
+        if (day != null && start != null && allFacilities.isNotEmpty()) {
+            val activeIds = allFacilities.filter { it.isAvailableToday }.map { it.id }
+            onCheckFreeRooms(activeIds, day, start, start + 60)
+        } else {
+            onClearFreeRooms()
+        }
+    }
+    val timeFilterOn = selectedDay != null && selectedStartMinute != null
+    val freeIds = if (timeFilterOn) (freeRoomsState as? FreeRoomsState.Ready)?.freeFacilityIds else null
+
+    val filteredFacilities = remember(
+        allFacilities, appliedQuery, selectedCategory, selectedCapacity, availableTodayOnly, sort, selectedLocation, freeIds
+    ) {
+        filterFacilities(
+            allFacilities, appliedQuery, selectedCategory, selectedCapacity, availableTodayOnly, sort,
+            location = selectedLocation,
+            freeIds = freeIds,
+        )
     }
 
     Box(
@@ -272,6 +304,42 @@ fun UserFacilitiesScreen(
                             )
                         }
 
+                        // Địa điểm + ngày + giờ: chọn đủ ngày và giờ thì ẩn các phòng đã có người đặt
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FilterMenuChip(
+                                label = selectedLocation,
+                                options = locations,
+                                modifier = Modifier.weight(1.2f),
+                                onSelect = { selectedLocation = locations[it] }
+                            )
+                            FilterMenuChip(
+                                label = selectedDay?.let { dateChipLabel(it, today) } ?: ANY_DATE,
+                                options = listOf(ANY_DATE) + dayChoices.map { dateChipLabel(it, today) },
+                                modifier = Modifier.weight(1f),
+                                onSelect = { index -> selectedDay = if (index == 0) null else dayChoices[index - 1] }
+                            )
+                            FilterMenuChip(
+                                label = selectedStartMinute?.let { hourRangeLabel(it) } ?: ANY_TIME,
+                                options = listOf(ANY_TIME) + hourChoices.map { hourRangeLabel(it) },
+                                modifier = Modifier.weight(1f),
+                                onSelect = { index -> selectedStartMinute = if (index == 0) null else hourChoices[index - 1] }
+                            )
+                        }
+                        if (timeFilterOn && freeRoomsState is FreeRoomsState.Error) {
+                            Text(
+                                text = freeRoomsState.message,
+                                color = Color(0xFFD92D20),
+                                fontSize = 11.sp
+                            )
+                        } else if (selectedDay != null && selectedStartMinute == null) {
+                            Text(text = "Chọn thêm giờ để ẩn các phòng đã có người đặt", color = TextMuted, fontSize = 11.sp)
+                        } else if (selectedDay == null && selectedStartMinute != null) {
+                            Text(text = "Chọn thêm ngày để ẩn các phòng đã có người đặt", color = TextMuted, fontSize = 11.sp)
+                        }
+
                         Button(
                             onClick = { appliedQuery = searchQuery.trim() },
                             modifier = Modifier
@@ -304,7 +372,12 @@ fun UserFacilitiesScreen(
                         text = when (uiState) {
                             is FacilitiesUiState.Loading -> "Loading facilities..."
                             is FacilitiesUiState.Error -> "Could not load facilities"
-                            is FacilitiesUiState.Success -> "${filteredFacilities.size} facilities found"
+                            is FacilitiesUiState.Success -> when {
+                                timeFilterOn && freeRoomsState is FreeRoomsState.Checking -> "Checking free rooms..."
+                                timeFilterOn && freeIds != null ->
+                                    "${filteredFacilities.size} free at ${hourRangeLabel(selectedStartMinute ?: 0)}, ${dateChipLabel(selectedDay ?: today, today)}"
+                                else -> "${filteredFacilities.size} facilities found"
+                            }
                         },
                         color = TextNavyDark,
                         fontSize = 13.sp,
@@ -377,6 +450,50 @@ fun UserFacilitiesScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** "09:00–10:00" (bộ lọc giờ theo khung 1 tiếng). */
+private fun hourRangeLabel(startMinute: Int): String = "${clockLabel(startMinute)}–${clockLabel(startMinute + 60)}"
+
+/** Nút lọc mở menu chọn (địa điểm / ngày / giờ). [onSelect] nhận vị trí trong [options]. */
+@Composable
+private fun FilterMenuChip(
+    label: String,
+    options: List<String>,
+    modifier: Modifier = Modifier,
+    onSelect: (Int) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        FilterDropdownChip(
+            label = label,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { expanded = true }
+        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = Color.White,
+            modifier = Modifier.heightIn(max = 320.dp)
+        ) {
+            options.forEachIndexed { index, option ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = option,
+                            fontSize = 12.sp,
+                            fontWeight = if (option == label) FontWeight.Bold else FontWeight.Normal,
+                            color = if (option == label) TealAccent else TextNavyDark
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelect(index)
+                    }
+                )
             }
         }
     }
