@@ -22,6 +22,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.smart_campus.ui.theme.*
 import com.example.smart_campus.data.repository.AuthRepository
 import com.example.smart_campus.model.network.RetrofitClient
+import com.example.smart_campus.ui.BookingHistoryScreen
 import com.example.smart_campus.ui.hung.HungAdminNavigation
 import com.example.smart_campus.viewmodel.AvailabilityUiState
 import com.example.smart_campus.viewmodel.BookingResult
@@ -42,6 +43,8 @@ sealed class AppRoute(val route: String) {
     data object Home : AppRoute("tab_home")
     data object Facilities : AppRoute("tab_facilities")
     data object Bookings : AppRoute("tab_bookings")
+    data object MyBookings : AppRoute("my_bookings")
+    data object BookingHistory : AppRoute("user_booking_history")
     data object Profile : AppRoute("tab_profile")
     // tab màn chi tiết phòng
     data object FacilityDetails : AppRoute("facility_details")
@@ -134,7 +137,7 @@ fun AppNavGraph() {
                     },
                     // Đặt xong -> mở tab My Bookings để thấy lịch vừa tạo (PENDING)
                     onBooked = {
-                        targetTabRoute = AppRoute.Bookings.route
+                        targetTabRoute = AppRoute.MyBookings.route
                         rootNavController.popBackStack()
                     }
                 )
@@ -213,10 +216,18 @@ fun UserMainScreen(
         AppRoute.Bookings.route,
         AppRoute.Profile.route
     )
-    val selectedIndex = tabRoutes.indexOf(currentRoute).coerceAtLeast(0)
+    val bookingSubpages = listOf(AppRoute.BookingHistory.route, AppRoute.MyBookings.route)
+    val selectedRoute = if (currentRoute in bookingSubpages) AppRoute.Bookings.route else currentRoute
+    val selectedIndex = tabRoutes.indexOf(selectedRoute).coerceAtLeast(0)
 
-    // Hàm chuyển tab chuẩn Material 3 (không tạo chồng nhiều bản sao màn hình)
+    fun openBookingHistory() {
+        tabNavController.navigate(AppRoute.BookingHistory.route) { launchSingleTop = true }
+    }
+
     fun switchToTab(route: String) {
+        if (tabNavController.currentDestination?.route in bookingSubpages) {
+            tabNavController.popBackStack()
+        }
         tabNavController.navigate(route) {
             popUpTo(tabNavController.graph.findStartDestination().id) {
                 saveState = true
@@ -229,7 +240,11 @@ fun UserMainScreen(
     // Tự động chuyển tab ngay khi nhận được yêu cầu từ màn hình ngoài
     LaunchedEffect(targetTabRoute) {
         if (targetTabRoute != null) {
-            switchToTab(targetTabRoute)
+            if (targetTabRoute == AppRoute.MyBookings.route) {
+                tabNavController.navigate(targetTabRoute) { launchSingleTop = true }
+            } else {
+                switchToTab(targetTabRoute)
+            }
             onTargetTabConsumed()
         }
     }
@@ -256,36 +271,49 @@ fun UserMainScreen(
                     bottomPadding = innerPadding.calculateBottomPadding(),
                     onProfileClick = { switchToTab(AppRoute.Profile.route) },
                     onBookFacilityClick = { switchToTab(AppRoute.Facilities.route) },
-                    onViewAllBookingsClick = { switchToTab(AppRoute.Bookings.route) },
+                    onViewAllBookingsClick = ::openBookingHistory,
                     onBookingItemClick = { onOpenFacilityDetails(null) }
                 )
             }
 
-            // TAB 1: Facilities
-            composable(AppRoute.Facilities.route) {
-                // Danh sách phòng thật: ViewModel -> Repository -> GET /api/facilities
-                val facilitiesViewModel: FacilitiesViewModel = viewModel(factory = FacilitiesViewModel.Factory)
-                val facilitiesState by facilitiesViewModel.uiState.collectAsStateWithLifecycle()
-                // Lọc phòng còn trống theo ngày + giờ: B01 availability cho từng phòng
-                val freeRoomsViewModel: FreeRoomsViewModel = viewModel(factory = FreeRoomsViewModel.Factory)
-                val freeRoomsState by freeRoomsViewModel.state.collectAsStateWithLifecycle()
-                UserFacilitiesScreen(
-                    userName = "Bimbim",
-                    bottomPadding = innerPadding.calculateBottomPadding(),
-                    uiState = facilitiesState,
-                    onRetry = facilitiesViewModel::load,
-                    onBackClick = { switchToTab(AppRoute.Home.route) },
-                    onProfileClick = { switchToTab(AppRoute.Profile.route) },
-                    onViewDetailsClick = { selectedFacility -> onOpenFacilityDetails(selectedFacility)
-                    },
-                    freeRoomsState = freeRoomsState,
-                    onCheckFreeRooms = freeRoomsViewModel::check,
-                    onClearFreeRooms = freeRoomsViewModel::clear
+            // Facilities và Bookings dùng chung bộ lọc và màn đặt phòng.
+            for (route in listOf(AppRoute.Facilities, AppRoute.Bookings)) {
+                composable(route.route) {
+                    // Danh sách phòng thật: ViewModel -> Repository -> GET /api/facilities
+                    val facilitiesViewModel: FacilitiesViewModel = viewModel(factory = FacilitiesViewModel.Factory)
+                    val facilitiesState by facilitiesViewModel.uiState.collectAsStateWithLifecycle()
+                    // Lọc phòng còn trống theo ngày + giờ: B01 availability cho từng phòng
+                    val freeRoomsViewModel: FreeRoomsViewModel = viewModel(factory = FreeRoomsViewModel.Factory)
+                    val freeRoomsState by freeRoomsViewModel.state.collectAsStateWithLifecycle()
+                    UserFacilitiesScreen(
+                        userName = "Bimbim",
+                        bottomPadding = innerPadding.calculateBottomPadding(),
+                        uiState = facilitiesState,
+                        onRetry = facilitiesViewModel::load,
+                        onBackClick = { switchToTab(AppRoute.Home.route) },
+                        onProfileClick = { switchToTab(AppRoute.Profile.route) },
+                        onViewDetailsClick = onOpenFacilityDetails,
+                        onOpenBookingHistory = if (route == AppRoute.Bookings) ::openBookingHistory else null,
+                        onOpenMyBookings = if (route == AppRoute.Bookings) {
+                            { tabNavController.navigate(AppRoute.MyBookings.route) { launchSingleTop = true } }
+                        } else null,
+                        freeRoomsState = freeRoomsState,
+                        onCheckFreeRooms = freeRoomsViewModel::check,
+                        onClearFreeRooms = freeRoomsViewModel::clear
+                    )
+                }
+            }
+
+            composable(AppRoute.BookingHistory.route) {
+                BookingHistoryScreen(
+                    admin = false,
+                    onBack = { tabNavController.popBackStack() },
+                    modifier = Modifier.padding(innerPadding)
                 )
             }
 
-            // TAB 2: Bookings — lịch đặt thật (B03), hủy lịch (B04)
-            composable(AppRoute.Bookings.route) {
+            // Lịch đặt và hủy lịch (B03, B04)
+            composable(AppRoute.MyBookings.route) {
                 val context = LocalContext.current
                 val myBookingsViewModel: MyBookingsViewModel = viewModel(factory = MyBookingsViewModel.Factory)
                 val bookingsState by myBookingsViewModel.uiState.collectAsStateWithLifecycle()
@@ -304,7 +332,7 @@ fun UserMainScreen(
                 MyBookingsScreen(
                     userName = "BimBim",
                     bottomPadding = innerPadding.calculateBottomPadding(),
-                    onBackClick = { switchToTab(AppRoute.Home.route) },
+                    onBackClick = { tabNavController.popBackStack() },
                     onProfileClick = { switchToTab(AppRoute.Profile.route) },
                     onBrowseFacilitiesClick = { switchToTab(AppRoute.Facilities.route) },
                     onViewBookingClick = { reservation ->

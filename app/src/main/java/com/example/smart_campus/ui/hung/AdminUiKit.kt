@@ -182,7 +182,12 @@ private fun NotificationBellIcon() {
 
 
 @Composable
-internal fun AdminHeader(title: String, subtitle: String, onBack: (() -> Unit)? = null) {
+internal fun AdminHeader(
+    title: String,
+    subtitle: String,
+    onBack: (() -> Unit)? = null,
+    subtitleAction: (@Composable () -> Unit)? = null
+) {
     Column(Modifier.fillMaxWidth().background(AdminColors.Teal).padding(start = 16.dp, end = 16.dp, top = 17.dp, bottom = 19.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) {
@@ -211,7 +216,23 @@ internal fun AdminHeader(title: String, subtitle: String, onBack: (() -> Unit)? 
         }
         Spacer(Modifier.height(17.dp))
         Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(subtitle, color = Color.White.copy(alpha = .75f), fontSize = 11.sp)
+        if (subtitleAction == null) {
+            Text(subtitle, color = Color.White.copy(alpha = .75f), fontSize = 11.sp)
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    subtitle,
+                    modifier = Modifier.weight(1f),
+                    color = Color.White.copy(alpha = .75f),
+                    fontSize = 11.sp
+                )
+                subtitleAction()
+            }
+        }
     }
 }
 

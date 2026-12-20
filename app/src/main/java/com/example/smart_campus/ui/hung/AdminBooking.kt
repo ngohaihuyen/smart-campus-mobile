@@ -7,6 +7,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,6 +29,7 @@ fun AdminBookingScreen(
     onOpenDetail: (String) -> Unit,
     onApprove: (String) -> Unit,
     onReject: (String, String) -> Unit,
+    onOpenHistory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var search by remember { mutableStateOf("") }
@@ -46,7 +49,21 @@ fun AdminBookingScreen(
     }
     LazyColumn(modifier.background(AdminColors.Background), verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(bottom = 20.dp)) {
-        item { AdminHeader("Booking", "Review and approve room reservations") }
+        item {
+            AdminHeader("Booking", "Review and approve room reservations") {
+                OutlinedButton(
+                    onClick = onOpenHistory,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = .65f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                ) {
+                    Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("History", fontSize = 12.sp)
+                }
+            }
+        }
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 CounterCard(bookings.count { it.status == BookingStatus.PENDING }, "Awaiting review", AdminColors.Amber, Modifier.weight(1f))
@@ -181,7 +198,8 @@ private fun AdminBookingPreview() {
                 bookings = exampleBookings(),
                 onOpenDetail = {},
                 onApprove = {},
-                onReject = { _, _ -> }
+                onReject = { _, _ -> },
+                onOpenHistory = {}
             )
         }
     }

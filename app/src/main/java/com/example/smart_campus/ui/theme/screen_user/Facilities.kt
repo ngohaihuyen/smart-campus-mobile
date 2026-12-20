@@ -1,16 +1,17 @@
 package com.example.smart_campus.ui.theme.screen_user
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Search
@@ -24,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -97,7 +99,9 @@ fun UserFacilitiesScreen(
     // Lọc phòng còn trống theo ngày + giờ (FreeRoomsViewModel)
     freeRoomsState: FreeRoomsState = FreeRoomsState.Off,
     onCheckFreeRooms: (facilityIds: List<String>, epochDay: Long, startMinute: Int, endMinute: Int) -> Unit = { _, _, _, _ -> },
-    onClearFreeRooms: () -> Unit = {}
+    onClearFreeRooms: () -> Unit = {},
+    onOpenMyBookings: (() -> Unit)? = null,
+    onOpenBookingHistory: (() -> Unit)? = null
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(ALL_CATEGORIES) }
@@ -108,6 +112,7 @@ fun UserFacilitiesScreen(
     var selectedLocation by remember { mutableStateOf(ALL_LOCATIONS) }
     var selectedDay by remember { mutableStateOf<Long?>(null) }        // null = Any Date
     var selectedStartMinute by remember { mutableStateOf<Int?>(null) } // null = Any Time; khung 1 tiếng
+    var sortExpanded by remember { mutableStateOf(false) }
 
     // Danh sách phòng thật từ GET /api/facilities
     val allFacilities = (uiState as? FacilitiesUiState.Success)?.facilities.orEmpty()
@@ -116,6 +121,8 @@ fun UserFacilitiesScreen(
     val today = remember { campusDay(System.currentTimeMillis()) }
     val dayChoices = remember(today) { (0 until BOOKING_DAYS_AHEAD).map { today + it } }
     val hourChoices = remember { (DEFAULT_OPENING_MINUTES until DEFAULT_CLOSING_MINUTES step 60).toList() }
+    val capacityOptions = remember { listOf(ANY_CAPACITY, LARGE_CAPACITY) }
+    val sortOptions = remember { listOf(FacilitySort.NAME, FacilitySort.CAPACITY) }
 
     // Chọn đủ ngày + giờ -> hỏi backend phòng nào còn trống; bỏ chọn -> thôi lọc
     LaunchedEffect(selectedDay, selectedStartMinute, allFacilities) {
@@ -164,7 +171,7 @@ fun UserFacilitiesScreen(
         Column(
             modifier = Modifier.fillMaxSize()
         ) {
-            // --- PHẦN 1:(Header + Thẻ tìm kiếm & bộ lọc + Thanh đếm kết quả) ---
+            // --- PHẦN 1: (Header + Thẻ tìm kiếm & bộ lọc + Thanh đếm kết quả) ---
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -189,6 +196,12 @@ fun UserFacilitiesScreen(
                             tint = Color.White,
                             modifier = Modifier.size(24.dp)
                         )
+                    }
+
+                    if (onOpenMyBookings != null) {
+                        TextButton(onClick = onOpenMyBookings) {
+                            Text("My Bookings", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        }
                     }
 
                     Row(
@@ -224,12 +237,31 @@ fun UserFacilitiesScreen(
                     modifier = Modifier.size(40.dp)
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Facilities",
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                if (onOpenBookingHistory == null) {
+                    Text("Facilities", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Book a Room", modifier = Modifier.weight(1f), color = Color.White,
+                            fontSize = 22.sp, fontWeight = FontWeight.Bold
+                        )
+                        OutlinedButton(
+                            onClick = onOpenBookingHistory,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("History", fontSize = 12.sp)
+                        }
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -282,20 +314,16 @@ fun UserFacilitiesScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             FilterDropdownChip(
-                                label = selectedCategory,
+                                selected = selectedCategory,
+                                options = categories,
                                 modifier = Modifier.weight(1f),
-                                onClick = {
-                                    // Xoay vòng: All Spaces -> các loại phòng có trong database -> All Spaces
-                                    val next = (categories.indexOf(selectedCategory) + 1) % categories.size
-                                    selectedCategory = categories[next]
-                                }
+                                onOptionSelected = { selectedCategory = it }
                             )
                             FilterDropdownChip(
-                                label = selectedCapacity,
+                                selected = selectedCapacity,
+                                options = capacityOptions,
                                 modifier = Modifier.weight(1f),
-                                onClick = {
-                                    selectedCapacity = if (selectedCapacity == ANY_CAPACITY) LARGE_CAPACITY else ANY_CAPACITY
-                                }
+                                onOptionSelected = { selectedCapacity = it }
                             )
                             AvailabilityToggleChip(
                                 checked = availableTodayOnly,
@@ -383,16 +411,68 @@ fun UserFacilitiesScreen(
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    // Bấm để đổi cách sắp xếp
-                    Text(
-                        text = "Sort: ${sort.label}",
-                        color = TealAccent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable {
-                            sort = if (sort == FacilitySort.NAME) FacilitySort.CAPACITY else FacilitySort.NAME
+
+                    // Bấm để mở menu chọn cách sắp xếp
+                    Box {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { sortExpanded = true }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Sort: ${sort.label}",
+                                color = TealAccent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = TealAccent,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .rotate(if (sortExpanded) 180f else 0f)
+                            )
                         }
-                    )
+
+                        DropdownMenu(
+                            expanded = sortExpanded,
+                            onDismissRequest = { sortExpanded = false },
+                            modifier = Modifier.widthIn(min = 140.dp),
+                            containerColor = Color.White,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            sortOptions.forEach { option ->
+                                val isSelected = option == sort
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = option.label,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isSelected) TealAccent else TextNavyDark
+                                        )
+                                    },
+                                    trailingIcon = if (isSelected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = TealAccent,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    } else null,
+                                    onClick = {
+                                        sort = option
+                                        sortExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -466,37 +546,12 @@ private fun FilterMenuChip(
     modifier: Modifier = Modifier,
     onSelect: (Int) -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(modifier = modifier) {
-        FilterDropdownChip(
-            label = label,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = { expanded = true }
-        )
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            containerColor = Color.White,
-            modifier = Modifier.heightIn(max = 320.dp)
-        ) {
-            options.forEachIndexed { index, option ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = option,
-                            fontSize = 12.sp,
-                            fontWeight = if (option == label) FontWeight.Bold else FontWeight.Normal,
-                            color = if (option == label) TealAccent else TextNavyDark
-                        )
-                    },
-                    onClick = {
-                        expanded = false
-                        onSelect(index)
-                    }
-                )
-            }
-        }
-    }
+    FilterDropdownChip(
+        selected = label,
+        options = options,
+        modifier = modifier,
+        onOptionSelected = { onSelect(options.indexOf(it)) }
+    )
 }
 
 /** Khung giữa màn hình cho trạng thái đang tải / lỗi / danh sách rỗng. */
@@ -517,36 +572,84 @@ private fun FacilitiesMessage(
 
 @Composable
 private fun FilterDropdownChip(
-    label: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    selected: String,
+    options: List<String>,
+    onOptionSelected: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier
-            .height(34.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.White)
-            .border(1.dp, BorderGray, RoundedCornerShape(10.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = label,
-            color = TextNavyDark,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        Icon(
-            imageVector = Icons.Rounded.KeyboardArrowDown,
-            contentDescription = null,
-            tint = TextMuted,
-            modifier = Modifier.size(14.dp)
-        )
+    var expanded by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.White)
+                .border(
+                    width = 1.dp,
+                    color = if (expanded) TealAccent else BorderGray,
+                    shape = RoundedCornerShape(10.dp)
+                )
+                .clickable(enabled = options.isNotEmpty()) { expanded = true }
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = selected,
+                color = TextNavyDark,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowDown,
+                contentDescription = null,
+                tint = if (expanded) TealAccent else TextMuted,
+                modifier = Modifier
+                    .size(14.dp)
+                    .rotate(if (expanded) 180f else 0f)
+            )
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.widthIn(min = 160.dp).heightIn(max = 320.dp),
+            containerColor = Color.White,
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            options.forEach { option ->
+                val isSelected = option == selected
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = option,
+                            fontSize = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            color = if (isSelected) TealAccent else TextNavyDark
+                        )
+                    },
+                    trailingIcon = if (isSelected) {
+                        {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = TealAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    } else null,
+                    onClick = {
+                        onOptionSelected(option)
+                        expanded = false
+                    }
+                )
+            }
+        }
     }
 }
 
