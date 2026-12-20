@@ -1,4 +1,4 @@
-package com.example.smart_campus.ui.hung
+package com.example.smart_campus.ui.admin
 
 /** Dữ liệu demo UI — không phải model/API thật của nhóm. */
 enum class BookingStatus { PENDING, APPROVED, REJECTED, CANCELLED }
@@ -33,7 +33,7 @@ data class AdminFacility(
 )
 
 internal fun exampleBookings(): List<AdminBooking> = listOf(
-    AdminBooking("BK-0148", "Nguyen Khac Hung", "student@example.edu.vn", "Study Room 801", "25 Nov 2026", "09:00", "10:00", "Group project discussion"),
+    AdminBooking("BK-0148", "Nguyen Khac Admin", "student@example.edu.vn", "Study Room 801", "25 Nov 2026", "09:00", "10:00", "Group project discussion"),
     AdminBooking("BK-0149", "Nguyen Van A", "student2@example.edu.vn", "Meeting Room 506", "25 Nov 2026", "10:30", "11:00", "Team discussion"),
     AdminBooking("BK-0150", "Le Thi Mai", "student3@example.edu.vn", "Lecture Hall A21", "26 Nov 2026", "08:00", "09:30", "Study group"),
     AdminBooking("BK-0145", "Tran Thi B", "student4@example.edu.vn", "Computer Lab C201", "17 Nov 2026", "13:00", "14:00", "Course project", BookingStatus.APPROVED),

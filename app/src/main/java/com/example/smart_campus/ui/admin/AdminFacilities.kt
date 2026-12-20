@@ -1,4 +1,4 @@
-package com.example.smart_campus.ui.hung
+package com.example.smart_campus.ui.admin
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -113,7 +113,7 @@ private fun FacilityFigmaCard(facility: AdminFacility, onEdit: () -> Unit) {
     ) {
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Image(
-                painter = painterResource(R.drawable.hung_lecture_hall_preview),
+                painter = painterResource(R.drawable.lecture_hall_preview),
                 contentDescription = "Lecture hall sample image from Figma",
                 modifier = Modifier.size(58.dp).clip(RoundedCornerShape(9.dp)),
                 contentScale = ContentScale.Crop

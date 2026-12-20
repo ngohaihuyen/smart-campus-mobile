@@ -1,4 +1,4 @@
-package com.example.smart_campus.ui.hung
+package com.example.smart_campus.ui.admin
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -19,7 +19,7 @@ enum class AdminTab { HOME, BOOKING, FACILITIES, PROFILE }
 private enum class AdminPage { HOME, BOOKING, FACILITIES, PROFILE, BOOKING_DETAIL, BOOKING_HISTORY, ADD_FACILITY }
 
 @Composable
-fun HungAdminNavigation(
+fun AdminNavigation(
     modifier: Modifier = Modifier,
     startTab: AdminTab = AdminTab.HOME
 ) {

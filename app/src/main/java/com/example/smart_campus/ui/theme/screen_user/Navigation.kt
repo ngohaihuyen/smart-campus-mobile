@@ -23,7 +23,7 @@ import com.example.smart_campus.ui.theme.*
 import com.example.smart_campus.data.repository.AuthRepository
 import com.example.smart_campus.model.network.RetrofitClient
 import com.example.smart_campus.ui.BookingHistoryScreen
-import com.example.smart_campus.ui.hung.HungAdminNavigation
+import com.example.smart_campus.ui.admin.AdminNavigation
 import com.example.smart_campus.viewmodel.AvailabilityUiState
 import com.example.smart_campus.viewmodel.BookingResult
 import com.example.smart_campus.viewmodel.FacilitiesViewModel
@@ -93,7 +93,7 @@ fun AppNavGraph() {
 
         // Giao diện Admin (sau khi đăng nhập bằng tài khoản ADMIN)
         composable(AppRoute.AdminMain.route) {
-            HungAdminNavigation()
+            AdminNavigation()
         }
 
         // 2. Cụm giao diện chính của User

@@ -23,9 +23,9 @@ import androidx.compose.ui.unit.dp
 import com.example.smart_campus.model.dto.Booking
 import com.example.smart_campus.model.dto.PageResponse
 import com.example.smart_campus.model.network.RetrofitClient
-import com.example.smart_campus.ui.hung.AdminColors
-import com.example.smart_campus.ui.hung.CampusIconType
-import com.example.smart_campus.ui.hung.CampusVectorIcon
+import com.example.smart_campus.ui.admin.AdminColors
+import com.example.smart_campus.ui.admin.CampusIconType
+import com.example.smart_campus.ui.admin.CampusVectorIcon
 import com.google.gson.JsonParseException
 import java.io.IOException
 import java.text.SimpleDateFormat
