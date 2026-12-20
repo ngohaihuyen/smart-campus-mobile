@@ -98,6 +98,33 @@ class FacilityListLogicTest {
     }
 
     @Test
+    fun `loc phong trong ket hop dia diem loai phong suc chua va sap xep`() {
+        val hall = seed[1]
+        val rooms = listOf(
+            hall,
+            hall.copy(id = "6", capacity = 80),
+            hall.copy(id = "7", capacity = 150),
+            hall.copy(id = "8", location = "Nhà B"),
+            hall.copy(id = "9", category = "Laboratory"),
+            hall.copy(id = "10", capacity = 30),
+        )
+        val result = filterFacilities(
+            rooms, "", hall.category, LARGE_CAPACITY, true, FacilitySort.CAPACITY,
+            location = hall.location, freeIds = setOf("6", "7", "8", "9", "10"),
+        )
+        assertEquals(listOf("7", "6"), result.map { it.id })
+    }
+
+    @Test
+    fun `khong co phong trong khac voi chua chon khung gio`() {
+        fun rooms(freeIds: Set<String>?) = filterFacilities(
+            seed, "", ALL_CATEGORIES, ANY_CAPACITY, true, FacilitySort.NAME, freeIds = freeIds,
+        )
+        assertTrue(rooms(emptySet()).isEmpty())
+        assertEquals(2, rooms(null).size)
+    }
+
+    @Test
     fun `sap xep suc chua giam dan`() {
         val result = filterFacilities(seed, "", ALL_CATEGORIES, ANY_CAPACITY, false, FacilitySort.CAPACITY)
         assertEquals(listOf(120, 30, 25, 20, 15), result.map { it.capacity })
