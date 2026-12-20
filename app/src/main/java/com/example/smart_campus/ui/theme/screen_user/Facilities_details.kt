@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.AccountCircle
@@ -25,29 +27,54 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.smart_campus.ui.theme.*
+import com.example.smart_campus.viewmodel.AvailabilityUiState
+import com.example.smart_campus.viewmodel.DayAvailability
+import com.example.smart_campus.viewmodel.TimeSelection
 
 // Trạng thái các khung giờ trong ngày trên Availability Timeline
 enum class TimelineSlotStatus(val color: Color, val label: String) {
     AVAILABLE(Color(0xFF12B76A), "Available"),
     OCCUPIED(Color(0xFFF04438), "Occupied"),
     PENDING(Color(0xFFF79009), "Pending"),
-    MY_SELECTION(Color(0xFF2E90FA), "My Selection")
+    MY_SELECTION(Color(0xFF2E90FA), "My Selection"),
+    UNAVAILABLE(Color(0xFFD0D5DD), "Unavailable") // giờ đã qua / ngoài giờ / phòng không đặt được
 }
+
+private fun SlotState.toTimelineStatus(): TimelineSlotStatus = when (this) {
+    SlotState.FREE -> TimelineSlotStatus.AVAILABLE
+    SlotState.APPROVED -> TimelineSlotStatus.OCCUPIED
+    SlotState.PENDING -> TimelineSlotStatus.PENDING
+    SlotState.UNAVAILABLE -> TimelineSlotStatus.UNAVAILABLE
+}
+
+/** Một lựa chọn giờ trong menu: giờ đã có người đặt thì bị làm mờ, không bấm được. */
+private data class TimeOption(val minute: Int, val enabled: Boolean, val note: String? = null)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FacilityDetailsScreen(
     facility: UserFacilityUiModel? = null,
     userName: String = "Bimbim",
+    // Dữ liệu đặt phòng từ FacilityDetailsViewModel (B01 availability)
+    dayOptions: List<Long> = upcomingDays(System.currentTimeMillis()),
+    selectedDay: Long = dayOptions.first(),
+    availability: AvailabilityUiState = AvailabilityUiState.Loading,
+    selection: TimeSelection? = null,
+    isSubmitting: Boolean = false,
     onBackClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
-    onConfirmBookingClick: (date: String, startTime: String, endTime: String, duration: String) -> Unit = { _, _, _, _ -> }
+    onSelectDay: (Long) -> Unit = {},
+    onSelectStart: (Int) -> Unit = {},
+    onSelectEnd: (Int) -> Unit = {},
+    onRetry: () -> Unit = {},
+    onConfirmBookingClick: (reason: String) -> Unit = {}
 ) {
     val facilityName = facility?.name ?: "Lecture Hall A21"
     val facilityLocation = facility?.location ?: "Building A21, Floor 8"
@@ -64,37 +91,45 @@ fun FacilityDetailsScreen(
         listOf("Projector", "Whiteboard", "Wifi", "Microphone", "Podium")
     }
 
-    // State cho ngày và khung giờ đặt phòng
-    val dateOptions = listOf(
-        "Thursday, October 24, 2026" to "Oct 24, 2026",
-        "Friday, October 25, 2026" to "Oct 25, 2026",
-        "Monday, October 28, 2026" to "Oct 28, 2026"
-    )
-    var selectedDateIndex by remember { mutableIntStateOf(0) }
-
-    val startTimeOptions = listOf("08:00", "12:00", "14:30", "18:00")
-    val endTimeOptions = listOf("10:00", "14:00", "16:45", "20:00")
-    var startTimeIndex by remember { mutableIntStateOf(2) } // Mặc định 14:30
-    var endTimeIndex by remember { mutableIntStateOf(2) }   // Mặc định 16:45
+    // Ngày & khung giờ đang chọn (lấy từ ViewModel)
+    val ready: DayAvailability? = (availability as? AvailabilityUiState.Ready)?.day
+    val dateLongText = dateLongLabel(selectedDay)
+    val dateShortText = dateShortLabel(selectedDay)
+    val currentStartTime = selection?.let { clockLabel(it.startMinute) } ?: "--:--"
+    val currentEndTime = selection?.let { clockLabel(it.endMinute) } ?: "--:--"
+    val totalDurationText = selection?.let { durationLabel(it.endMinute - it.startMinute) } ?: "—"
+    var reason by remember { mutableStateOf("") }
+    val canConfirm = ready != null && ready.blockedReason == null && selection != null && !isSubmitting
 
     // State bật/tắt bảng xác nhận đặt phòng
     var showConfirmDialog by remember { mutableStateOf(false) }
 
-    val currentStartTime = startTimeOptions[startTimeIndex]
-    val currentEndTime = endTimeOptions[endTimeIndex]
-    val totalDurationText = remember(currentStartTime, currentEndTime) {
-        calculateDurationLabel(currentStartTime, currentEndTime)
+    // Menu giờ bắt đầu: ô nào đã có người đặt / đã qua thì làm mờ
+    val startOptions = remember(ready) {
+        if (ready == null) emptyList() else slotStarts(ready.openMinutes, ready.closeMinutes)
+            .mapIndexed { index, minute ->
+                val state = ready.slots.getOrNull(index) ?: SlotState.UNAVAILABLE
+                TimeOption(minute, enabled = state == SlotState.FREE, note = slotNote(state))
+            }
+    }
+    // Menu giờ kết thúc: tối đa maxDurationMinutes, không vượt qua lịch đã đặt
+    val endOptionList = remember(ready, selection?.startMinute) {
+        val start = selection?.startMinute
+        if (ready == null || start == null) emptyList() else endOptions(start, ready.closeMinutes, ready.maxDurationMinutes)
+            .map { minute ->
+                val ok = isEndSelectable(ready.epochDay, start, minute, ready.free)
+                TimeOption(minute, enabled = ok, note = if (ok) null else "Occupied")
+            }
     }
 
-    val timelineSegments = remember {
-        listOf(
-            TimelineSlotStatus.AVAILABLE,
-            TimelineSlotStatus.OCCUPIED,
-            TimelineSlotStatus.AVAILABLE,
-            TimelineSlotStatus.MY_SELECTION,
-            TimelineSlotStatus.PENDING,
-            TimelineSlotStatus.AVAILABLE
-        )
+    // Thanh thời gian: trạng thái thật của từng ô 30 phút + khung đang chọn
+    val timelineSegments = remember(ready, selection) {
+        if (ready == null) emptyList() else slotStarts(ready.openMinutes, ready.closeMinutes)
+            .mapIndexed { index, minute ->
+                val selected = selection != null && minute >= selection.startMinute && minute < selection.endMinute
+                if (selected) TimelineSlotStatus.MY_SELECTION
+                else (ready.slots.getOrNull(index) ?: SlotState.UNAVAILABLE).toTimelineStatus()
+            }
     }
 
     // BẢNG XÁC NHẬN ĐẶT PHÒNG (Hiện lên khi bấm nút Confirm Booking)
@@ -159,7 +194,7 @@ fun FacilityDetailsScreen(
                         )
                         SummaryDetailRow(
                             label = "Date:",
-                            value = dateOptions[selectedDateIndex].second
+                            value = dateShortText
                         )
                         SummaryDetailRow(
                             label = "Time slot:",
@@ -177,12 +212,7 @@ fun FacilityDetailsScreen(
                 Button(
                     onClick = {
                         showConfirmDialog = false
-                        onConfirmBookingClick(
-                            dateOptions[selectedDateIndex].second,
-                            currentStartTime,
-                            currentEndTime,
-                            totalDurationText
-                        )
+                        onConfirmBookingClick(reason)
                     },
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
@@ -477,7 +507,7 @@ fun FacilityDetailsScreen(
                             fontWeight = FontWeight.Bold
                         )
 
-                        // 1. Select Date
+                        // 1. Select Date (hôm nay + 6 ngày tới)
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 text = "Select Date",
@@ -485,35 +515,58 @@ fun FacilityDetailsScreen(
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium
                             )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(42.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFFF8FAFC))
-                                    .border(1.dp, BorderGray, RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        selectedDateIndex = (selectedDateIndex + 1) % dateOptions.size
+                            var dateMenuOpen by remember { mutableStateOf(false) }
+                            Box {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(42.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xFFF8FAFC))
+                                        .border(1.dp, BorderGray, RoundedCornerShape(10.dp))
+                                        .clickable { dateMenuOpen = true }
+                                        .padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.CalendarToday,
+                                        contentDescription = "Select Date",
+                                        tint = TextMuted,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = dateLongText,
+                                        color = Color(0xFF101828),
+                                        fontSize = 13.sp
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = dateMenuOpen,
+                                    onDismissRequest = { dateMenuOpen = false },
+                                    containerColor = Color.White
+                                ) {
+                                    dayOptions.forEach { day ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = dateLongLabel(day),
+                                                    fontSize = 13.sp,
+                                                    fontWeight = if (day == selectedDay) FontWeight.Bold else FontWeight.Normal,
+                                                    color = if (day == selectedDay) TealAccent else TextNavyDark
+                                                )
+                                            },
+                                            onClick = {
+                                                dateMenuOpen = false
+                                                onSelectDay(day)
+                                            }
+                                        )
                                     }
-                                    .padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.CalendarToday,
-                                    contentDescription = "Select Date",
-                                    tint = TextMuted,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = dateOptions[selectedDateIndex].first,
-                                    color = Color(0xFF101828),
-                                    fontSize = 13.sp
-                                )
+                                }
                             }
                         }
 
-                        // 2. Start Time & End Time
+                        // 2. Start Time & End Time (giờ đã có người đặt bị làm mờ trong menu)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -521,18 +574,18 @@ fun FacilityDetailsScreen(
                             TimeSelectorField(
                                 label = "Start Time",
                                 timeText = currentStartTime,
+                                options = startOptions,
+                                selectedMinute = selection?.startMinute,
                                 modifier = Modifier.weight(1f),
-                                onClick = {
-                                    startTimeIndex = (startTimeIndex + 1) % startTimeOptions.size
-                                }
+                                onSelect = onSelectStart
                             )
                             TimeSelectorField(
                                 label = "End Time",
                                 timeText = currentEndTime,
+                                options = endOptionList,
+                                selectedMinute = selection?.endMinute,
                                 modifier = Modifier.weight(1f),
-                                onClick = {
-                                    endTimeIndex = (endTimeIndex + 1) % endTimeOptions.size
-                                }
+                                onSelect = onSelectEnd
                             )
                         }
 
@@ -550,26 +603,53 @@ fun FacilityDetailsScreen(
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = "8:00 AM – 10:00 PM",
+                                    text = ready?.let { "${clockLabel(it.openMinutes)} – ${clockLabel(it.closeMinutes)}" } ?: "",
                                     color = TextMuted,
                                     fontSize = 11.sp
                                 )
                             }
 
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(18.dp)
-                                    .clip(RoundedCornerShape(6.dp)),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                timelineSegments.forEach { slot ->
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxHeight()
-                                            .background(slot.color)
+                            when (availability) {
+                                is AvailabilityUiState.Loading -> LinearProgressIndicator(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(18.dp)
+                                        .clip(RoundedCornerShape(6.dp)),
+                                    color = TealAccent,
+                                    trackColor = Color(0xFFE6F2F3)
+                                )
+
+                                is AvailabilityUiState.Error -> Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = availability.message,
+                                        color = Color(0xFFD92D20),
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.weight(1f)
                                     )
+                                    TextButton(onClick = onRetry) {
+                                        Text("Try again", color = TealAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+
+                                is AvailabilityUiState.Ready -> Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(18.dp)
+                                        .clip(RoundedCornerShape(6.dp)),
+                                    horizontalArrangement = Arrangement.spacedBy(1.dp)
+                                ) {
+                                    timelineSegments.forEach { slot ->
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .background(slot.color)
+                                        )
+                                    }
                                 }
                             }
 
@@ -577,7 +657,9 @@ fun FacilityDetailsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                listOf("08:00", "10:00", "12:00", "14:00", "16:00", "18:00", "20:00", "22:00")
+                                val open = ready?.openMinutes ?: DEFAULT_OPENING_MINUTES
+                                val close = ready?.closeMinutes ?: DEFAULT_CLOSING_MINUTES
+                                (open..close step 120).map { clockLabel(it) }
                                     .forEach { tick ->
                                         Text(
                                             text = tick,
@@ -587,15 +669,14 @@ fun FacilityDetailsScreen(
                                     }
                             }
 
-                            Row(
+                            FlowRow(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = 2.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
+                                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                TimelineSlotStatus.entries.forEachIndexed { index, status ->
-                                    if (index > 0) Spacer(modifier = Modifier.width(10.dp))
+                                TimelineSlotStatus.entries.forEach { status ->
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Box(
                                             modifier = Modifier
@@ -632,7 +713,7 @@ fun FacilityDetailsScreen(
                             )
                             SummaryDetailRow(
                                 label = "Date:",
-                                value = dateOptions[selectedDateIndex].second
+                                value = dateShortText
                             )
                             SummaryDetailRow(
                                 label = "Time slot:",
@@ -645,9 +726,52 @@ fun FacilityDetailsScreen(
                             )
                         }
 
-                        // 5. Nút Confirm Booking -> Mở bảng xác nhận
+                        // 5. Mục đích sử dụng (backend bắt buộc "reason")
+                        OutlinedTextField(
+                            value = reason,
+                            onValueChange = { if (it.length <= 500) reason = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Purpose", fontSize = 12.sp) },
+                            placeholder = { Text("VD: Họp nhóm đồ án", color = TextMuted, fontSize = 12.sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = TealAccent,
+                                unfocusedBorderColor = BorderGray,
+                                focusedLabelColor = TealAccent,
+                                unfocusedLabelColor = TextMuted
+                            )
+                        )
+
+                        // Lý do không đặt được (phòng ngừng hoạt động / chỉ giảng viên / hết giờ trống)
+                        val blockedNote = when {
+                            ready == null -> null
+                            ready.blockedReason != null -> ready.blockedReason
+                            selection == null -> "Không còn khung giờ trống trong ngày này, hãy chọn ngày khác"
+                            else -> null
+                        }
+                        if (blockedNote != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Info,
+                                    contentDescription = null,
+                                    tint = Color(0xFFB45309),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = blockedNote,
+                                    color = Color(0xFFB45309),
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+
+                        // 6. Nút Confirm Booking -> Mở bảng xác nhận
                         Button(
                             onClick = { showConfirmDialog = true },
+                            enabled = canConfirm,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(46.dp),
@@ -657,11 +781,19 @@ fun FacilityDetailsScreen(
                                 contentColor = Color.White
                             )
                         ) {
-                            Text(
-                                text = "Confirm Booking",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            if (isSubmitting) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Text(
+                                    text = "Confirm Booking",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
@@ -727,9 +859,12 @@ private fun RuleBulletItem(text: String) {
 private fun TimeSelectorField(
     label: String,
     timeText: String,
+    options: List<TimeOption>,
+    selectedMinute: Int?,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onSelect: (Int) -> Unit
 ) {
+    var menuOpen by remember { mutableStateOf(false) }
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -740,33 +875,77 @@ private fun TimeSelectorField(
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(42.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFFF8FAFC))
-                .border(1.dp, BorderGray, RoundedCornerShape(10.dp))
-                .clickable { onClick() }
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Schedule,
-                contentDescription = label,
-                tint = TextMuted,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = timeText,
-                color = Color(0xFF101828),
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        Box {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFFF8FAFC))
+                    .border(1.dp, BorderGray, RoundedCornerShape(10.dp))
+                    .clickable(enabled = options.isNotEmpty()) { menuOpen = true }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Schedule,
+                    contentDescription = label,
+                    tint = TextMuted,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = timeText,
+                    color = Color(0xFF101828),
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            DropdownMenu(
+                expanded = menuOpen,
+                onDismissRequest = { menuOpen = false },
+                containerColor = Color.White,
+                modifier = Modifier.heightIn(max = 320.dp)
+            ) {
+                options.forEach { option ->
+                    DropdownMenuItem(
+                        enabled = option.enabled,
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = clockLabel(option.minute),
+                                    fontSize = 13.sp,
+                                    fontWeight = if (option.minute == selectedMinute) FontWeight.Bold else FontWeight.Normal,
+                                    color = when {
+                                        !option.enabled -> Color(0xFF98A2B3)
+                                        option.minute == selectedMinute -> TealAccent
+                                        else -> TextNavyDark
+                                    }
+                                )
+                                if (!option.enabled && option.note != null) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(text = option.note, fontSize = 11.sp, color = Color(0xFF98A2B3))
+                                }
+                            }
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onSelect(option.minute)
+                        }
+                    )
+                }
+            }
         }
     }
+}
+
+/** Chữ nhỏ cạnh giờ bị khóa trong menu. */
+private fun slotNote(state: SlotState): String? = when (state) {
+    SlotState.FREE -> null
+    SlotState.APPROVED -> "Occupied"
+    SlotState.PENDING -> "Pending"
+    SlotState.UNAVAILABLE -> "Unavailable"
 }
 
 @Composable
@@ -794,24 +973,35 @@ private fun SummaryDetailRow(
     }
 }
 
-private fun calculateDurationLabel(start: String, end: String): String {
-    val startParts = start.split(":").mapNotNull { it.toIntOrNull() }
-    val endParts = end.split(":").mapNotNull { it.toIntOrNull() }
-    if (startParts.size < 2 || endParts.size < 2) return "2h15m"
-
-    val startMinutes = startParts[0] * 60 + startParts[1]
-    val endMinutes = endParts[0] * 60 + endParts[1]
-    val diff = (endMinutes - startMinutes).coerceAtLeast(30)
-
-    val hours = diff / 60
-    val minutes = diff % 60
-    return if (minutes == 0) "${hours}h" else "${hours}h${minutes}m"
-}
-
 @Preview(showBackground = true, widthDp = 428, heightDp = 926)
 @Composable
 fun FacilityDetailsScreenPreview() {
+    // Dữ liệu mẫu chỉ cho Preview: 09:00–10:00 đã duyệt, 13:00–14:30 chờ duyệt
+    val day = daysFromCivil(2030, 1, 15)
+    val occupied = listOf(
+        OccupiedRange(TimeRange(epochMsAt(day, 9 * 60), epochMsAt(day, 10 * 60)), pending = false),
+        OccupiedRange(TimeRange(epochMsAt(day, 13 * 60), epochMsAt(day, 14 * 60 + 30)), pending = true),
+    )
+    val free = listOf(
+        TimeRange(epochMsAt(day, 7 * 60), epochMsAt(day, 9 * 60)),
+        TimeRange(epochMsAt(day, 10 * 60), epochMsAt(day, 13 * 60)),
+        TimeRange(epochMsAt(day, 14 * 60 + 30), epochMsAt(day, 21 * 60)),
+    )
+    val sample = DayAvailability(
+        epochDay = day,
+        openMinutes = DEFAULT_OPENING_MINUTES,
+        closeMinutes = DEFAULT_CLOSING_MINUTES,
+        maxDurationMinutes = 120,
+        slots = slotStates(day, DEFAULT_OPENING_MINUTES, DEFAULT_CLOSING_MINUTES, occupied, free),
+        free = free,
+        blockedReason = null,
+    )
     MaterialTheme {
-        FacilityDetailsScreen()
+        FacilityDetailsScreen(
+            dayOptions = listOf(day, day + 1, day + 2),
+            selectedDay = day,
+            availability = AvailabilityUiState.Ready(sample),
+            selection = TimeSelection(10 * 60, 11 * 60)
+        )
     }
 }
