@@ -30,6 +30,7 @@ class MyBookingsViewModel(
     private val userId: String,
     private val bookingRepository: BookingRepository,
     private val facilityRepository: FacilityRepository,
+    private val onCancelled: (Booking) -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow<MyBookingsUiState>(MyBookingsUiState.Loading)
@@ -75,6 +76,7 @@ class MyBookingsViewModel(
             _cancellingId.value = null
             result.fold(
                 onSuccess = { updated ->
+                    onCancelled(updated)
                     val timestamp = now()
                     _uiState.value = MyBookingsUiState.Success(current.reservations.map {
                         val booking = if (it.id == id) updated else it.booking
@@ -107,12 +109,13 @@ class MyBookingsViewModel(
     }
 
     companion object {
-        fun factory(userId: String) = viewModelFactory {
+        fun factory(userId: String, onCancelled: (Booking) -> Unit) = viewModelFactory {
             initializer {
                 MyBookingsViewModel(
                     userId,
                     BookingRepository(RetrofitClient.apiService),
                     FacilityRepository(RetrofitClient.apiService),
+                    onCancelled,
                 )
             }
         }

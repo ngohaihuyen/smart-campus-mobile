@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.smart_campus.data.repository.ApiException
 import com.example.smart_campus.data.repository.BookingRepository
 import com.example.smart_campus.model.dto.Availability
+import com.example.smart_campus.model.dto.Booking
 import com.example.smart_campus.model.network.RetrofitClient
 import com.example.smart_campus.ui.theme.screen_user.DEFAULT_CLOSING_MINUTES
 import com.example.smart_campus.ui.theme.screen_user.DEFAULT_OPENING_MINUTES
@@ -64,6 +65,7 @@ sealed interface BookingResult {
 class FacilityDetailsViewModel(
     private val facilityId: String,
     private val repository: BookingRepository,
+    private val onCreated: (Booking) -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
@@ -153,7 +155,8 @@ class FacilityDetailsViewModel(
                 endTime = toRfc3339(day.epochDay, selection.endMinute),
                 reason = reason.trim(),
             ).fold(
-                onSuccess = {
+                onSuccess = { created ->
+                    if (created.status == "PENDING" && created.facilityId == facilityId) onCreated(created)
                     _result.value = BookingResult.Success("Đã gửi yêu cầu đặt phòng, đang chờ Admin duyệt")
                 },
                 onFailure = { e ->
@@ -185,9 +188,9 @@ class FacilityDetailsViewModel(
     }
 
     companion object {
-        fun factory(facilityId: String): ViewModelProvider.Factory = viewModelFactory {
+        fun factory(facilityId: String, onCreated: (Booking) -> Unit): ViewModelProvider.Factory = viewModelFactory {
             initializer {
-                FacilityDetailsViewModel(facilityId, BookingRepository(RetrofitClient.apiService))
+                FacilityDetailsViewModel(facilityId, BookingRepository(RetrofitClient.apiService), onCreated)
             }
         }
     }

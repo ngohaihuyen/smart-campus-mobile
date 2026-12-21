@@ -63,6 +63,7 @@ fun MyBookingsScreen(
     onOpenFacility: (UserFacilityUiModel) -> Unit = {},
     onHistory: () -> Unit = {},
     requestedFilter: ReservationFilter? = null,
+    linkedBooking: String? = null,
     onFilterConsumed: () -> Unit = {},
     uiState: MyBookingsUiState,
     cancellingId: String? = null,
@@ -75,11 +76,11 @@ fun MyBookingsScreen(
     var cancelId by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     val tabsScroll = rememberScrollState()
-    LaunchedEffect(requestedFilter) {
+    LaunchedEffect(requestedFilter, linkedBooking) {
         if (requestedFilter != null) {
             searchQuery = ""
             selectedFilter = requestedFilter
-            selectedId = null
+            selectedId = linkedBooking
             cancelId = null
             tabsScroll.scrollTo(0)
             listState.requestScrollToItem(0)

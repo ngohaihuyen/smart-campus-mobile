@@ -1,5 +1,6 @@
 package com.example.smart_campus
 
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -9,8 +10,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import com.example.smart_campus.model.network.RetrofitClient
+import com.example.smart_campus.notifications.BookingLink
+import com.example.smart_campus.notifications.bookingLink
 import com.example.smart_campus.ui.theme.screen_user.AppNavGraph
 
 class MainActivity : ComponentActivity() {
@@ -18,17 +22,25 @@ class MainActivity : ComponentActivity() {
     // Android 17+: thiếu quyền này thì mọi request tới backend local bị chặn (treo tới khi timeout)
     private val requestLocalNetwork = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    private val pendingBooking = mutableStateOf<BookingLink?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        pendingBooking.value = intent.bookingLink()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Khởi tạo Retrofit (Base URL mặc định http://10.0.2.2:3000/api/ cho Android Emulator)
         RetrofitClient.init(applicationContext)
+        if (savedInstanceState == null) pendingBooking.value = intent.bookingLink()
         askLocalNetworkPermissionIfNeeded()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         setContent {
             MaterialTheme {
-                AppNavGraph()
+                AppNavGraph(pendingBooking.value) { pendingBooking.value = null }
             }
         }
     }

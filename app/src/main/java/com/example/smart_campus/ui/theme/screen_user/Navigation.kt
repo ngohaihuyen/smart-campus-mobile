@@ -24,6 +24,10 @@ import androidx.navigation.compose.rememberNavController
 import com.example.smart_campus.data.local.SessionState
 import com.example.smart_campus.model.Role
 import com.example.smart_campus.model.User
+import com.example.smart_campus.model.dto.Booking
+import com.example.smart_campus.notifications.BookingLink
+import com.example.smart_campus.notifications.clearBookingNotifications
+import com.example.smart_campus.notifications.rememberBookingNotifications
 import com.example.smart_campus.ui.BookingHistoryScreen
 import com.example.smart_campus.ui.admin.AdminNavigation
 import com.example.smart_campus.ui.theme.*
@@ -52,7 +56,7 @@ sealed class AppRoute(val route: String) {
 }
 
 @Composable
-fun AppNavGraph() {
+internal fun AppNavGraph(link: BookingLink?, onLinkConsumed: () -> Unit) {
     val vm: LoginViewModel = viewModel(factory = LoginViewModel.Factory)
     val session by vm.session.collectAsStateWithLifecycle()
     val loginState by vm.uiState.collectAsStateWithLifecycle()
@@ -73,6 +77,16 @@ fun AppNavGraph() {
         }
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         vm.onStateHandled()
+    }
+
+    LaunchedEffect(session, link) {
+        val active = session as? SessionState.LoggedIn
+        if (session == SessionState.LoggedOut || active?.user?.canBook == false) {
+            clearBookingNotifications(context)
+            onLinkConsumed()
+        } else if (active != null && link != null && active.user.id != link.owner) {
+            onLinkConsumed()
+        }
     }
 
     // Removing the signed-in graph also drops its navigation history on logout or 401.
@@ -98,17 +112,34 @@ fun AppNavGraph() {
             if (state.user.role == Role.ADMIN) {
                 AdminNavigation(user = state.user, onLogout = vm::logout)
             } else {
-                UserNavigation(user = state.user, onLogout = vm::logout)
+                UserNavigation(
+                    user = state.user,
+                    onLogout = vm::logout,
+                    linkedBooking = link?.takeIf { it.owner == state.user.id }?.id,
+                    onLinkConsumed = onLinkConsumed
+                )
             }
         }
     }
 }
 
 @Composable
-private fun UserNavigation(user: User, onLogout: () -> Unit) {
+private fun UserNavigation(
+    user: User,
+    onLogout: () -> Unit,
+    linkedBooking: String?,
+    onLinkConsumed: () -> Unit
+) {
+    val notifications = rememberBookingNotifications(user.id)
     val rootNavController = rememberNavController()
     var selectedFacility by remember { mutableStateOf<UserFacilityUiModel?>(null) }
     var targetTabRoute by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(linkedBooking) {
+        if (linkedBooking != null && rootNavController.currentDestination?.route == AppRoute.FacilityDetails.route) {
+            rootNavController.popBackStack()
+        }
+    }
 
     NavHost(
         navController = rootNavController,
@@ -118,6 +149,9 @@ private fun UserNavigation(user: User, onLogout: () -> Unit) {
             UserMainScreen(
                 user = user,
                 targetTabRoute = targetTabRoute,
+                linkedBooking = linkedBooking,
+                onLinkConsumed = onLinkConsumed,
+                onBookingChanged = notifications::onBookingChanged,
                 onTargetTabConsumed = { targetTabRoute = null },
                 onLogout = onLogout,
                 onOpenFacilityDetails = { facility ->
@@ -135,6 +169,7 @@ private fun UserNavigation(user: User, onLogout: () -> Unit) {
                 LaunchedEffect(Unit) { rootNavController.popBackStack() }
             } else {
                 FacilityDetailsRoute(
+                    onBookingChanged = notifications::onBookingChanged,
                     userName = user.fullName,
                     facility = facility,
                     onBackClick = { rootNavController.popBackStack() },
@@ -157,6 +192,7 @@ private fun UserNavigation(user: User, onLogout: () -> Unit) {
 /** Màn chi tiết phòng nối với FacilityDetailsViewModel (mỗi phòng một ViewModel). */
 @Composable
 private fun FacilityDetailsRoute(
+    onBookingChanged: (Booking) -> Unit,
     userName: String,
     facility: UserFacilityUiModel,
     onBackClick: () -> Unit,
@@ -166,7 +202,7 @@ private fun FacilityDetailsRoute(
     val context = LocalContext.current
     val detailsViewModel: FacilityDetailsViewModel = viewModel(
         key = "facility_details_${facility.id}",
-        factory = FacilityDetailsViewModel.factory(facility.id)
+        factory = FacilityDetailsViewModel.factory(facility.id, onBookingChanged)
     )
     val selectedDay by detailsViewModel.selectedDay.collectAsStateWithLifecycle()
     val availability by detailsViewModel.availability.collectAsStateWithLifecycle()
@@ -208,7 +244,10 @@ private fun FacilityDetailsRoute(
 }
 
 @Composable
-fun UserMainScreen(
+private fun UserMainScreen(
+    linkedBooking: String?,
+    onLinkConsumed: () -> Unit,
+    onBookingChanged: (Booking) -> Unit,
     user: User,
     targetTabRoute: String? = null,
     onTargetTabConsumed: () -> Unit = {},
@@ -249,8 +288,12 @@ fun UserMainScreen(
     }
 
     // Tự động chuyển tab ngay khi nhận được yêu cầu từ màn hình ngoài
-    LaunchedEffect(targetTabRoute) {
-        if (targetTabRoute != null) {
+    LaunchedEffect(targetTabRoute, linkedBooking) {
+        if (linkedBooking != null) {
+            requestedFilter = ReservationFilter.ALL
+            switchToTab(AppRoute.Bookings.route)
+            onTargetTabConsumed()
+        } else if (targetTabRoute != null) {
             if (targetTabRoute == AppRoute.Bookings.route) {
                 requestedFilter = ReservationFilter.ALL
             }
@@ -345,7 +388,7 @@ fun UserMainScreen(
                 val context = LocalContext.current
                 val myBookingsViewModel: MyBookingsViewModel = viewModel(
                     key = "bookings_${user.id}",
-                    factory = MyBookingsViewModel.factory(user.id)
+                    factory = MyBookingsViewModel.factory(user.id, onBookingChanged)
                 )
                 val bookingsState by myBookingsViewModel.uiState.collectAsStateWithLifecycle()
                 val cancellingId by myBookingsViewModel.cancellingId.collectAsStateWithLifecycle()
@@ -377,7 +420,14 @@ fun UserMainScreen(
                     onOpenFacility = onOpenFacilityDetails,
                     onHistory = ::openBookingHistory,
                     requestedFilter = requestedFilter,
-                    onFilterConsumed = { requestedFilter = null },
+                    linkedBooking = linkedBooking,
+                    onFilterConsumed = {
+                        requestedFilter = null
+                        if (linkedBooking != null) {
+                            myBookingsViewModel.load()
+                            onLinkConsumed()
+                        }
+                    },
                     uiState = bookingsState,
                     cancellingId = cancellingId,
                     onRetry = myBookingsViewModel::load,
