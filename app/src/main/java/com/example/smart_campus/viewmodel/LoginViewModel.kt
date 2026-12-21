@@ -6,8 +6,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.smart_campus.data.repository.AuthRepository
-import com.example.smart_campus.model.dto.User
 import com.example.smart_campus.model.network.RetrofitClient
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,7 +18,7 @@ import kotlinx.coroutines.launch
 sealed interface LoginUiState {
     data object Idle : LoginUiState
     data object Loading : LoginUiState
-    data class Success(val user: User) : LoginUiState
+    data class Success(val fullName: String) : LoginUiState
     data class Error(val message: String) : LoginUiState
 }
 
@@ -31,6 +32,32 @@ class LoginViewModel(
 
     private val _uiState = MutableStateFlow<LoginUiState>(LoginUiState.Idle)
     val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
+
+    val session = repository.session
+    private var checking: Job? = null
+
+    init {
+        restore()
+    }
+
+    fun restore() {
+        if (checking?.isActive == true) return
+        checking = viewModelScope.launch { repository.restore() }
+    }
+
+    fun logout() {
+        checking?.cancel()
+        repository.logout()
+    }
+
+    // Recheck the wall clock when returning from background or waking from sleep.
+    suspend fun watchExpiry() {
+        while (true) {
+            val remaining = repository.remainingMillis()
+            if (remaining <= 0) return
+            delay(remaining)
+        }
+    }
 
     fun login(rawEmail: String, password: String) {
         if (_uiState.value is LoginUiState.Loading) return // chống bấm nhiều lần
@@ -49,7 +76,7 @@ class LoginViewModel(
         viewModelScope.launch {
             _uiState.value = LoginUiState.Loading
             _uiState.value = repository.login(email, password).fold(
-                onSuccess = { user -> LoginUiState.Success(user) },
+                onSuccess = { user -> LoginUiState.Success(user.fullName) },
                 onFailure = { e -> LoginUiState.Error(e.message ?: "Đăng nhập thất bại") },
             )
         }
@@ -66,7 +93,7 @@ class LoginViewModel(
         val Factory = viewModelFactory {
             initializer {
                 LoginViewModel(
-                    repository = AuthRepository(RetrofitClient.apiService, RetrofitClient.getTokenStore()),
+                    repository = AuthRepository(RetrofitClient.apiService, RetrofitClient.sessions),
                 )
             }
         }

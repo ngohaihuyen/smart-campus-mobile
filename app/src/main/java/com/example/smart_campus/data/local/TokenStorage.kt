@@ -5,44 +5,48 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
-import com.example.smart_campus.model.Role
-import com.example.smart_campus.model.User
-import com.example.smart_campus.model.dto.AuthResponse
-import java.time.Instant
+import com.example.smart_campus.model.dto.User
 
 /** lưu JWT + thông tin user, mã hóa bằng Android Keystore. Chỉ làm việc đọc/ghi, không có logic phiên. */
-class TokenStorage(context: Context) {
-
+internal class TokenStorage(context: Context) : SessionStorage {
     private val prefs: SharedPreferences = createPrefs(context.applicationContext)
 
-    fun save(auth: AuthResponse, nowMillis: Long = System.currentTimeMillis()) {
+    init {
+        // Older builds kept only the JWT in plain text. Require one fresh login.
+        context.deleteSharedPreferences("smart_campus_auth")
+    }
+
+    override fun save(session: SavedSession) {
         prefs.edit {
-            putString(KEY_TOKEN, auth.accessToken)
-            putLong(KEY_EXPIRES_AT, nowMillis + auth.expiresIn * 1000)
-            putString(KEY_USER_ID, auth.user.userId)
-            putString(KEY_FULL_NAME, auth.user.fullName)
-            putString(KEY_EMAIL, auth.user.email)
-            putString(KEY_ROLE, auth.user.role)
-            putString(KEY_CREATED_AT, auth.user.createdAt)
+            putString(KEY_TOKEN, session.token)
+            putLong(KEY_EXPIRES_AT, session.expiresAt)
+            putString(KEY_USER_ID, session.user.id)
+            putString(KEY_FULL_NAME, session.user.fullName)
+            putString(KEY_EMAIL, session.user.email)
+            putString(KEY_ROLE, session.user.role.name)
+            putString(KEY_CREATED_AT, session.user.createdAt.toString())
         }
     }
 
-    fun accessToken(): String? = prefs.getString(KEY_TOKEN, null)
-
-    fun isExpired(nowMillis: Long = System.currentTimeMillis()): Boolean =
-        nowMillis >= prefs.getLong(KEY_EXPIRES_AT, 0L)
-
-    /** trả null nếu thiếu field hoặc createdAt không parse được -> coi như chưa đăng nhập. */
-    fun readUser(): User? {
-        val id = prefs.getString(KEY_USER_ID, null) ?: return null
-        val name = prefs.getString(KEY_FULL_NAME, null) ?: return null
-        val email = prefs.getString(KEY_EMAIL, null) ?: return null
-        val createdAt = prefs.getString(KEY_CREATED_AT, null)
-            ?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
-        return User(id, name, email, Role.from(prefs.getString(KEY_ROLE, null)), createdAt)
+    override fun read(): SavedSession? {
+        return try {
+            val token = prefs.getString(KEY_TOKEN, null) ?: return null
+            val user = User(
+                prefs.getString(KEY_USER_ID, null) ?: return null,
+                prefs.getString(KEY_FULL_NAME, null) ?: return null,
+                prefs.getString(KEY_EMAIL, null) ?: return null,
+                prefs.getString(KEY_ROLE, null) ?: return null,
+                prefs.getString(KEY_CREATED_AT, null) ?: return null,
+            ).toUserOrNull() ?: return null
+            SavedSession(token, prefs.getLong(KEY_EXPIRES_AT, 0L), user)
+        } catch (_: SecurityException) {
+            null
+        } catch (_: ClassCastException) {
+            null
+        }
     }
 
-    fun clear() = prefs.edit { clear() }
+    override fun clear() = prefs.edit { clear() }
 
     private companion object {
         const val FILE = "smart_campus_session"

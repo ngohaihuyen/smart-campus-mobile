@@ -61,7 +61,7 @@ private data class TimeOption(val minute: Int, val enabled: Boolean, val note: S
 @Composable
 fun FacilityDetailsScreen(
     facility: UserFacilityUiModel? = null,
-    userName: String = "Bimbim",
+    userName: String,
     // Dữ liệu đặt phòng từ FacilityDetailsViewModel (B01 availability)
     dayOptions: List<Long> = upcomingDays(System.currentTimeMillis()),
     selectedDay: Long = dayOptions.first(),
@@ -319,6 +319,8 @@ fun FacilityDetailsScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = userName,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             color = Color.White,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
@@ -998,6 +1000,7 @@ fun FacilityDetailsScreenPreview() {
     )
     MaterialTheme {
         FacilityDetailsScreen(
+            userName = "Nguyễn An",
             dayOptions = listOf(day, day + 1, day + 2),
             selectedDay = day,
             availability = AvailabilityUiState.Ready(sample),

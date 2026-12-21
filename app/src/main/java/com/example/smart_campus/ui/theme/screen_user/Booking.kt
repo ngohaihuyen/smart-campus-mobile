@@ -96,7 +96,7 @@ internal val previewReservations = listOf(
 
 @Composable
 fun MyBookingsScreen(
-    userName: String = "Jennie",
+    userName: String,
     bottomPadding: Dp = 0.dp,
     onBackClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
@@ -237,6 +237,8 @@ fun MyBookingsScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = userName,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             color = Color.White,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
@@ -671,7 +673,7 @@ fun MyBookingsScreenPreview() {
                 UserBottomNavBar(selectedIndex = 2, onTabSelected = {})
             }
         ) { innerPadding ->
-            MyBookingsScreen(bottomPadding = innerPadding.calculateBottomPadding())
+            MyBookingsScreen(userName = "Nguyễn An", bottomPadding = innerPadding.calculateBottomPadding())
         }
     }
 }

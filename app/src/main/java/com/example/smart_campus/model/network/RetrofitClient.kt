@@ -2,6 +2,8 @@ package com.example.smart_campus.model.network
 
 import android.content.Context
 import com.example.smart_campus.BuildConfig
+import com.example.smart_campus.data.local.SessionManager
+import com.example.smart_campus.data.local.TokenStorage
 import com.example.smart_campus.model.dto.ApiResponse
 import com.google.gson.Gson
 import okhttp3.OkHttpClient
@@ -13,37 +15,28 @@ import java.util.concurrent.TimeUnit
 
 object RetrofitClient {
     // Mặc định trỏ tới localhost của máy host khi chạy Android Emulator.
-    // Nếu test trên điện thoại thật qua Wi-Fi, đổi thành IP LAN của máy Backend (VD: "http://192.168.1.242:3000/api/")
+    // Khi chạy máy thật, dùng IP của máy chạy backend trên cùng Wi-Fi và chỉ giữ thay đổi ở local.
     private const val DEFAULT_BASE_URL = "http://10.0.2.2:3000/api/"
 
     private var baseUrl: String = DEFAULT_BASE_URL
-    private lateinit var tokenStore: TokenStore
-    private var onSessionExpired: (() -> Unit)? = null
+    lateinit var sessions: SessionManager
+        private set
 
     val gson: Gson = Gson()
 
-    fun init(
-        context: Context,
-        customBaseUrl: String? = null,
-        onUnauthorized: (() -> Unit)? = null
-    ) {
-        tokenStore = TokenStore(context.applicationContext)
-        onSessionExpired = onUnauthorized
+    @Synchronized
+    fun init(context: Context, customBaseUrl: String? = null) {
+        // Activity recreation must keep the same instance used by OkHttp.
+        if (::sessions.isInitialized) return
+        sessions = SessionManager(TokenStorage(context.applicationContext))
         if (!customBaseUrl.isNullOrBlank()) {
             baseUrl = if (customBaseUrl.endsWith("/")) customBaseUrl else "$customBaseUrl/"
         }
     }
 
-    fun getTokenStore(): TokenStore {
-        check(::tokenStore.isInitialized) {
-            "Chưa gọi RetrofitClient.init(context) trước khi sử dụng."
-        }
-        return tokenStore
-    }
-
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
         level = if (BuildConfig.DEBUG) {
-            HttpLoggingInterceptor.Level.BODY
+            HttpLoggingInterceptor.Level.BASIC
         } else {
             HttpLoggingInterceptor.Level.NONE
         }
@@ -51,11 +44,7 @@ object RetrofitClient {
 
     private val okHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .addInterceptor(
-                AuthInterceptor(getTokenStore()) {
-                    onSessionExpired?.invoke()
-                }
-            )
+            .addInterceptor(AuthInterceptor(sessions))
             .addInterceptor(loggingInterceptor)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
@@ -76,10 +65,10 @@ object RetrofitClient {
     }
 
     // Bóc tách thông báo lỗi và danh sách conflicts từ errorBody khi HTTP != 2xx
-    fun parseError(response: Response<*>): ApiResponse<Nothing>? {
+    fun parseError(response: Response<*>): ApiResponse<*>? {
         val raw = response.errorBody()?.string() ?: return null
         return try {
-            gson.fromJson(raw, ApiResponse::class.java) as? ApiResponse<Nothing>
+            gson.fromJson(raw, ApiResponse::class.java)
         } catch (_: Exception) {
             null
         }

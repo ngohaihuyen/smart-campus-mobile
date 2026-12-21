@@ -48,7 +48,7 @@ data class UpcomingBookingUiModel(
 
 @Composable
 fun UserDashboardScreen(
-    userName: String = "BimBim",
+    userName: String,
     bottomPadding: Dp = 0.dp,
     onProfileClick: () -> Unit = {},
     onBookFacilityClick: () -> Unit = {},
@@ -165,6 +165,8 @@ fun UserDashboardScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = userName,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             color = Color.White,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
@@ -572,7 +574,7 @@ fun UserBottomNavBar(
 @Composable
 fun UserDashboardScreenPreview() {
     MaterialTheme {
-        UserDashboardScreen()
+        UserDashboardScreen(userName = "Nguyễn An")
     }
 }
 

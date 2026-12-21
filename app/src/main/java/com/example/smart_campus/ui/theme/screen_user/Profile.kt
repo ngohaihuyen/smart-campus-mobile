@@ -5,16 +5,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.NotificationsActive
-import androidx.compose.material.icons.outlined.Phone
-import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Person
@@ -31,15 +32,15 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.smart_campus.model.Role
+import com.example.smart_campus.model.User
 import com.example.smart_campus.ui.theme.*
+import java.time.Instant
+import java.time.ZoneId
 
 @Composable
 fun UserProfileScreen(
-    userName: String = "BimBim",
-    userEmail: String = "thangdzai@usth.edu.vn",
-    studentId: String = "USTH-24089",
-    department: String = "Computer Science & ICT",
-    phoneNumber: String = "+84 912 345 678",
+    user: User,
     bottomPadding: Dp = 0.dp,
     onBackClick: () -> Unit = {},
     onLogoutClick: () -> Unit = {}
@@ -102,6 +103,7 @@ fun UserProfileScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -186,7 +188,7 @@ fun UserProfileScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        text = userName,
+                        text = user.fullName,
                         color = TextNavyDark,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
@@ -195,14 +197,14 @@ fun UserProfileScreen(
                     Spacer(modifier = Modifier.height(2.dp))
 
                     Text(
-                        text = userEmail,
+                        text = user.email,
                         color = TextMuted,
                         fontSize = 12.sp
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // Badge vai trò sinh viên USTH
+                    // Vai trò của tài khoản đang đăng nhập
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
@@ -210,7 +212,7 @@ fun UserProfileScreen(
                             .padding(horizontal = 12.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            text = "USTH Student",
+                            text = user.role.name,
                             color = TealAccent,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
@@ -243,20 +245,14 @@ fun UserProfileScreen(
 
                     ProfileInfoRow(
                         icon = Icons.Outlined.Badge,
-                        label = "Student ID",
-                        value = studentId
+                        label = "Account ID",
+                        value = user.id
                     )
                     HorizontalDivider(thickness = 1.dp, color = Color(0xFFF2F4F7))
                     ProfileInfoRow(
-                        icon = Icons.Outlined.School,
-                        label = "Department",
-                        value = department
-                    )
-                    HorizontalDivider(thickness = 1.dp, color = Color(0xFFF2F4F7))
-                    ProfileInfoRow(
-                        icon = Icons.Outlined.Phone,
-                        label = "Phone Number",
-                        value = phoneNumber
+                        icon = Icons.Outlined.DateRange,
+                        label = "Member since",
+                        value = user.createdAt.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate().toString()
                     )
                 }
             }
@@ -342,7 +338,7 @@ fun UserProfileScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(20.dp))
 
             // NÚT LOG OUT
             OutlinedButton(
@@ -473,7 +469,10 @@ fun UserProfileScreenPreview() {
                 UserBottomNavBar(selectedIndex = 3, onTabSelected = {})
             }
         ) { innerPadding ->
-            UserProfileScreen(bottomPadding = innerPadding.calculateBottomPadding())
+            UserProfileScreen(
+                user = User("1", "Nguyễn An", "student1@example.test", Role.STUDENT, Instant.EPOCH),
+                bottomPadding = innerPadding.calculateBottomPadding()
+            )
         }
     }
 }

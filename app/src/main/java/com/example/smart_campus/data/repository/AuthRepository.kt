@@ -1,29 +1,48 @@
 package com.example.smart_campus.data.repository
 
+import com.example.smart_campus.data.local.SessionManager
+import com.example.smart_campus.model.User
 import com.example.smart_campus.model.dto.LoginRequest
-import com.example.smart_campus.model.dto.User
 import com.example.smart_campus.model.network.ApiService
 import com.example.smart_campus.model.network.RetrofitClient
-import com.example.smart_campus.model.network.TokenStore
 import com.google.gson.JsonParseException
 import java.io.IOException
 
-/**
- * Đăng nhập với backend: A02 POST /api/auth/login (docs/REST_API.md).
- * Thành công -> lưu JWT vào [TokenStore] để AuthInterceptor tự gắn "Bearer <token>" cho các API sau.
- */
 class AuthRepository(
     private val api: ApiService,
-    private val tokenStore: TokenStore,
+    private val sessions: SessionManager,
 ) {
+    val session = sessions.state
+
+    /** Verify a restored JWT before showing protected screens, including Admin. */
+    suspend fun restore() {
+        val saved = sessions.pendingCheck() ?: return
+        try {
+            val response = api.getMe()
+            val body = response.body()
+            when {
+                response.code() == 401 -> sessions.onUnauthorized(saved)
+                response.isSuccessful && body?.success == true -> sessions.verified(saved, body.data)
+                else -> sessions.checkFailed(saved)
+            }
+        } catch (_: IOException) {
+            sessions.checkFailed(saved)
+        } catch (_: JsonParseException) {
+            sessions.checkFailed(saved)
+        }
+    }
+
+    fun remainingMillis() = sessions.remainingMillis()
+    fun logout() = sessions.logout()
 
     suspend fun login(email: String, password: String): Result<User> {
         return try {
             val response = api.login(LoginRequest(email, password))
-            val auth = response.body()?.data
+            val auth = response.body()?.takeIf { it.success }?.data
             if (response.isSuccessful && auth != null) {
-                tokenStore.saveToken(auth.accessToken, auth.expiresIn)
-                Result.success(auth.user)
+                val user = sessions.saveLogin(auth)
+                    ?: return Result.failure(ApiException(null, null, "Thông tin đăng nhập không hợp lệ"))
+                Result.success(user)
             } else {
                 // HTTP lỗi (401 sai mật khẩu, 403 sai đuôi email...): body nằm trong errorBody()
                 val error = if (response.isSuccessful) response.body() else RetrofitClient.parseError(response)
@@ -37,7 +56,4 @@ class AuthRepository(
             Result.failure(ApiException(null, null, "Dữ liệu server trả về không đúng định dạng"))
         }
     }
-
-    /** Đăng xuất: xóa token đã lưu. */
-    fun logout() = tokenStore.clear()
 }

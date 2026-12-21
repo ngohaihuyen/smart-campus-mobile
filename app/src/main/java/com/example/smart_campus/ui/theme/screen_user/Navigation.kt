@@ -2,42 +2,42 @@ package com.example.smart_campus.ui.theme.screen_user
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.smart_campus.ui.theme.*
-import com.example.smart_campus.data.repository.AuthRepository
-import com.example.smart_campus.model.network.RetrofitClient
+import com.example.smart_campus.data.local.SessionState
+import com.example.smart_campus.model.Role
+import com.example.smart_campus.model.User
 import com.example.smart_campus.ui.BookingHistoryScreen
 import com.example.smart_campus.ui.admin.AdminNavigation
+import com.example.smart_campus.ui.theme.*
 import com.example.smart_campus.viewmodel.AvailabilityUiState
 import com.example.smart_campus.viewmodel.BookingResult
 import com.example.smart_campus.viewmodel.FacilitiesViewModel
 import com.example.smart_campus.viewmodel.FacilityDetailsViewModel
 import com.example.smart_campus.viewmodel.FreeRoomsViewModel
-import com.example.smart_campus.viewmodel.MyBookingsViewModel
 import com.example.smart_campus.viewmodel.LoginUiState
 import com.example.smart_campus.viewmodel.LoginViewModel
+import com.example.smart_campus.viewmodel.MyBookingsViewModel
 
 // Định nghĩa danh sách đường dẫn (Routes) của ứng dụng
 sealed class AppRoute(val route: String) {
-    data object Login : AppRoute("login")
     data object UserMain : AppRoute("user_main")
-    data object AdminMain : AppRoute("admin_main")
 
     // 4 tab bên trong giao diện User
     data object Home : AppRoute("tab_home")
@@ -52,62 +52,73 @@ sealed class AppRoute(val route: String) {
 
 @Composable
 fun AppNavGraph() {
-    val rootNavController = rememberNavController()
+    val vm: LoginViewModel = viewModel(factory = LoginViewModel.Factory)
+    val session by vm.session.collectAsStateWithLifecycle()
+    val loginState by vm.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+
+    LaunchedEffect(lifecycle, session) {
+        if (session != SessionState.LoggedOut) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.watchExpiry() }
+        }
+    }
+
+    LaunchedEffect(loginState) {
+        val message = when (val result = loginState) {
+            is LoginUiState.Success -> "Xin chào ${result.fullName}"
+            is LoginUiState.Error -> result.message
+            else -> return@LaunchedEffect
+        }
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        vm.onStateHandled()
+    }
+
+    // Removing the signed-in graph also drops its navigation history on logout or 401.
+    when (val state = session) {
+        SessionState.LoggedOut -> LoginScreen(
+            onLoginClick = vm::login,
+            isLoading = loginState is LoginUiState.Loading
+        )
+        SessionState.Checking -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        SessionState.CheckFailed -> Column(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("Không thể xác minh phiên đăng nhập. Hãy kiểm tra kết nối và thử lại.")
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = vm::restore) { Text("Thử lại") }
+            TextButton(onClick = vm::logout) { Text("Đăng xuất") }
+        }
+        is SessionState.LoggedIn -> key(state.user.id, state.user.role) {
+            if (state.user.role == Role.ADMIN) {
+                AdminNavigation(user = state.user, onLogout = vm::logout)
+            } else {
+                UserNavigation(user = state.user, onLogout = vm::logout)
+            }
+        }
+    }
+}
+
+@Composable
+private fun UserNavigation(user: User, onLogout: () -> Unit) {
+    val rootNavController = rememberNavController()
     var selectedFacility by remember { mutableStateOf<UserFacilityUiModel?>(null) }
     var targetTabRoute by remember { mutableStateOf<String?>(null) }
 
     NavHost(
         navController = rootNavController,
-        startDestination = AppRoute.Login.route
+        startDestination = AppRoute.UserMain.route
     ) {
-        // 1. Màn hình Đăng nhập: LoginViewModel -> AuthRepository -> POST /api/auth/login
-        composable(AppRoute.Login.route) {
-            val loginViewModel: LoginViewModel = viewModel(factory = LoginViewModel.Factory)
-            val loginState by loginViewModel.uiState.collectAsStateWithLifecycle()
-
-            LaunchedEffect(loginState) {
-                when (val state = loginState) {
-                    is LoginUiState.Success -> {
-                        Toast.makeText(context, "Xin chào ${state.user.fullName}", Toast.LENGTH_SHORT).show()
-                        // ADMIN -> giao diện Admin, STUDENT/TEACHER -> giao diện User; xóa Login khỏi lịch sử Back
-                        val target = if (state.user.role == "ADMIN") AppRoute.AdminMain.route else AppRoute.UserMain.route
-                        rootNavController.navigate(target) {
-                            popUpTo(AppRoute.Login.route) { inclusive = true }
-                        }
-                        loginViewModel.onStateHandled()
-                    }
-                    is LoginUiState.Error -> {
-                        Toast.makeText(context, state.message, Toast.LENGTH_SHORT).show()
-                        loginViewModel.onStateHandled()
-                    }
-                    else -> Unit
-                }
-            }
-
-            LoginScreen(
-                onLoginClick = { email, password -> loginViewModel.login(email, password) },
-                isLoading = loginState is LoginUiState.Loading
-            )
-        }
-
-        // Giao diện Admin (sau khi đăng nhập bằng tài khoản ADMIN)
-        composable(AppRoute.AdminMain.route) {
-            AdminNavigation()
-        }
-
-        // 2. Cụm giao diện chính của User
         composable(AppRoute.UserMain.route) {
             UserMainScreen(
+                user = user,
                 targetTabRoute = targetTabRoute,
                 onTargetTabConsumed = { targetTabRoute = null },
-                onLogout = {
-                    // Xóa JWT đã lưu rồi quay về Login
-                    AuthRepository(RetrofitClient.apiService, RetrofitClient.getTokenStore()).logout()
-                    rootNavController.navigate(AppRoute.Login.route) {
-                        popUpTo(0) { inclusive = true }
-                    }
-                },
+                onLogout = onLogout,
                 onOpenFacilityDetails = { facility ->
                     selectedFacility = facility
                     rootNavController.navigate(AppRoute.FacilityDetails.route)
@@ -122,12 +133,13 @@ fun AppNavGraph() {
                 // Mở từ chỗ chưa gắn phòng cụ thể (VD: Dashboard còn dữ liệu mẫu)
                 FacilityDetailsScreen(
                     facility = null,
-                    userName = "Bimbim",
+                    userName = user.fullName,
                     availability = AvailabilityUiState.Error("Hãy chọn một phòng trong tab Facilities để đặt"),
                     onBackClick = { rootNavController.popBackStack() }
                 )
             } else {
                 FacilityDetailsRoute(
+                    userName = user.fullName,
                     facility = facility,
                     onBackClick = { rootNavController.popBackStack() },
                     // Bấm pill user -> đóng màn Details và mở thẳng tab Profile
@@ -149,6 +161,7 @@ fun AppNavGraph() {
 /** Màn chi tiết phòng nối với FacilityDetailsViewModel (mỗi phòng một ViewModel). */
 @Composable
 private fun FacilityDetailsRoute(
+    userName: String,
     facility: UserFacilityUiModel,
     onBackClick: () -> Unit,
     onProfileClick: () -> Unit,
@@ -182,7 +195,7 @@ private fun FacilityDetailsRoute(
 
     FacilityDetailsScreen(
         facility = facility,
-        userName = "Bimbim",
+        userName = userName,
         dayOptions = detailsViewModel.days,
         selectedDay = selectedDay,
         availability = availability,
@@ -200,6 +213,7 @@ private fun FacilityDetailsRoute(
 
 @Composable
 fun UserMainScreen(
+    user: User,
     targetTabRoute: String? = null,
     onTargetTabConsumed: () -> Unit = {},
     onLogout: () -> Unit,
@@ -267,7 +281,7 @@ fun UserMainScreen(
             // TAB 0: Home (User Dashboard)
             composable(AppRoute.Home.route) {
                 UserDashboardScreen(
-                    userName = "BimBim",
+                    userName = user.fullName,
                     bottomPadding = innerPadding.calculateBottomPadding(),
                     onProfileClick = { switchToTab(AppRoute.Profile.route) },
                     onBookFacilityClick = { switchToTab(AppRoute.Facilities.route) },
@@ -286,7 +300,7 @@ fun UserMainScreen(
                     val freeRoomsViewModel: FreeRoomsViewModel = viewModel(factory = FreeRoomsViewModel.Factory)
                     val freeRoomsState by freeRoomsViewModel.state.collectAsStateWithLifecycle()
                     UserFacilitiesScreen(
-                        userName = "Bimbim",
+                        userName = user.fullName,
                         bottomPadding = innerPadding.calculateBottomPadding(),
                         uiState = facilitiesState,
                         onRetry = facilitiesViewModel::load,
@@ -330,7 +344,7 @@ fun UserMainScreen(
                 }
 
                 MyBookingsScreen(
-                    userName = "BimBim",
+                    userName = user.fullName,
                     bottomPadding = innerPadding.calculateBottomPadding(),
                     onBackClick = { tabNavController.popBackStack() },
                     onProfileClick = { switchToTab(AppRoute.Profile.route) },
@@ -358,8 +372,7 @@ fun UserMainScreen(
             // TAB 3: My Profile
             composable(AppRoute.Profile.route) {
                 UserProfileScreen(
-                    userName = "Bimbim",
-                    userEmail = "thangdzai@usth.edu.vn",
+                    user = user,
                     bottomPadding = innerPadding.calculateBottomPadding(),
                     onBackClick = { switchToTab(AppRoute.Home.route) },
                     onLogoutClick = onLogout

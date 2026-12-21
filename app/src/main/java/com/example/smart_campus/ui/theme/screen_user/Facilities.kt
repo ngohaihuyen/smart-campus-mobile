@@ -89,7 +89,7 @@ internal val previewFacilities = listOf(
 
 @Composable
 fun UserFacilitiesScreen(
-    userName: String = "Bimbim",
+    userName: String,
     bottomPadding: Dp = 0.dp,
     uiState: FacilitiesUiState = FacilitiesUiState.Success(previewFacilities),
     onRetry: () -> Unit = {},
@@ -222,6 +222,8 @@ fun UserFacilitiesScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = userName,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             color = Color.White,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
@@ -865,7 +867,7 @@ fun UserFacilitiesScreenPreview() {
                 UserBottomNavBar(selectedIndex = 1, onTabSelected = {})
             }
         ) { innerPadding ->
-            UserFacilitiesScreen(bottomPadding = innerPadding.calculateBottomPadding())
+            UserFacilitiesScreen(userName = "Nguyễn An", bottomPadding = innerPadding.calculateBottomPadding())
         }
     }
 }

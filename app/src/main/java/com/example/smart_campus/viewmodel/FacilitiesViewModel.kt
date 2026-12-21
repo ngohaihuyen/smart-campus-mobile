@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.smart_campus.data.dev.DevAutoLogin
 import com.example.smart_campus.data.repository.FacilityRepository
 import com.example.smart_campus.model.network.RetrofitClient
 import com.example.smart_campus.ui.theme.screen_user.UserFacilityUiModel
@@ -14,7 +13,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.io.IOException
 
 /** Trạng thái màn danh sách phòng. */
 sealed interface FacilitiesUiState {
@@ -29,7 +27,6 @@ sealed interface FacilitiesUiState {
  */
 class FacilitiesViewModel(
     private val repository: FacilityRepository,
-    private val beforeLoad: suspend () -> Unit = {},
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<FacilitiesUiState>(FacilitiesUiState.Loading)
@@ -45,12 +42,6 @@ class FacilitiesViewModel(
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _uiState.value = FacilitiesUiState.Loading
-            try {
-                beforeLoad()
-            } catch (e: IOException) {
-                _uiState.value = FacilitiesUiState.Error(FacilityRepository.CONNECTION_ERROR)
-                return@launch
-            }
             _uiState.value = repository.getAllFacilities().fold(
                 onSuccess = { list -> FacilitiesUiState.Success(list.map { it.toUiModel() }) },
                 onFailure = { e -> FacilitiesUiState.Error(e.message ?: "Không tải được danh sách phòng") },
@@ -63,8 +54,6 @@ class FacilitiesViewModel(
             initializer {
                 FacilitiesViewModel(
                     repository = FacilityRepository(RetrofitClient.apiService),
-                    // TẠM THỜI: xóa khi task "Tích hợp đăng nhập" lưu token sau khi login
-                    beforeLoad = { DevAutoLogin.ensureToken() },
                 )
             }
         }

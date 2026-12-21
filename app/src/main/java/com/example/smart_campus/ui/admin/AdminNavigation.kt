@@ -8,18 +8,21 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.example.smart_campus.ui.BookingHistoryScreen
+import com.example.smart_campus.model.User
 
 /**
  * CHI DIEU HUONG: file nay khong ve noi dung cua tung man hinh.
  * Moi Composable giao dien duoc dinh nghia trong file Admin*.kt tuong ung.
  * Nav hien thi duy nhat 1 screen tai 1 thoi diem qua when(page).
- * Trang thai nay chi la demo, chua goi API.
+ * Danh sach booking va phong quan tri van dung du lieu mau.
  */
 enum class AdminTab { HOME, BOOKING, FACILITIES, PROFILE }
 private enum class AdminPage { HOME, BOOKING, FACILITIES, PROFILE, BOOKING_DETAIL, BOOKING_HISTORY, ADD_FACILITY }
 
 @Composable
 fun AdminNavigation(
+    user: User,
+    onLogout: () -> Unit,
     modifier: Modifier = Modifier,
     startTab: AdminTab = AdminTab.HOME
 ) {
@@ -87,7 +90,7 @@ fun AdminNavigation(
                     onAddFacility = { editingFacilityId = null; page = AdminPage.ADD_FACILITY },
                     onEditFacility = { editingFacilityId = it.id; page = AdminPage.ADD_FACILITY }
                 )
-                AdminPage.PROFILE -> AdminProfileScreen()
+                AdminPage.PROFILE -> AdminProfileScreen(user, onLogout)
                 AdminPage.BOOKING_DETAIL -> AdminBookingDetailScreen(
                     booking = bookings.firstOrNull { it.id == selectedBookingId },
                     onBack = { page = AdminPage.BOOKING },
