@@ -7,12 +7,16 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -26,6 +30,8 @@ import com.example.smart_campus.data.local.SessionState
 import com.example.smart_campus.model.dto.Booking
 import com.example.smart_campus.model.network.RetrofitClient
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private const val CHANNEL = "booking_updates"
 private const val OPEN_BOOKING = "com.example.smart_campus.OPEN_BOOKING"
@@ -41,6 +47,52 @@ internal fun Intent.bookingLink(): BookingLink? {
     return BookingLink(owner, id)
 }
 
+private fun Context.appNotificationsEnabled() =
+    (Build.VERSION.SDK_INT < 33 ||
+        ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
+        getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true
+
+internal fun Context.bookingUpdatesEnabled(): Boolean {
+    if (!appNotificationsEnabled()) return false
+    if (Build.VERSION.SDK_INT < 26) return true
+    val channel = getSystemService(NotificationManager::class.java)?.getNotificationChannel(CHANNEL)
+    return channel != null && channel.importance != NotificationManager.IMPORTANCE_NONE
+}
+
+internal fun Context.openBookingSettings() {
+    val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+    val settings = when {
+        Build.VERSION.SDK_INT < 26 -> fallback
+        !appNotificationsEnabled() -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        else -> Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            .putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL)
+    }
+    try {
+        startActivity(settings)
+    } catch (_: android.content.ActivityNotFoundException) {
+        startActivity(fallback)
+    }
+}
+
+// An explicit, non-booking test never changes the user's reservations or poll cursor.
+internal fun Context.testBookingChannel(): Boolean {
+    if (!bookingUpdatesEnabled()) return false
+    val notification = NotificationCompat.Builder(this, CHANNEL)
+        .setSmallIcon(R.drawable.ic_booking_update)
+        .setContentTitle("Smart Campus · Test notification")
+        .setContentText("Booking updates are enabled on this device.")
+        .setAutoCancel(true)
+        .build()
+    return try {
+        getSystemService(NotificationManager::class.java)?.notify("booking.test", 1, notification) ?: return false
+        true
+    } catch (_: SecurityException) {
+        false
+    }
+}
+
 internal class BookingNotifications(private val context: Context, private val owner: String) {
     private val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
     private val prefs = context.getSharedPreferences("booking_updates", Context.MODE_PRIVATE)
@@ -53,25 +105,22 @@ internal class BookingNotifications(private val context: Context, private val ow
                 NotificationChannel(CHANNEL, "Booking updates", NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
-        if (Build.VERSION.SDK_INT >= 33 && !permitted() && !prefs.getBoolean("asked", false)) {
+        if (Build.VERSION.SDK_INT >= 33 && !context.appNotificationsEnabled() && !prefs.getBoolean("asked", false)) {
             prefs.edit { putBoolean("asked", true) }
             return true
         }
         return false
     }
 
-    private fun permitted() = Build.VERSION.SDK_INT < 33 ||
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-
     private fun enabled(): Boolean {
         val account = (RetrofitClient.sessions.state.value as? SessionState.LoggedIn)?.user
         if (account?.id != owner || !account.canBook || RetrofitClient.sessions.remainingMillis() <= 0) return false
-        if (!permitted() || !manager.areNotificationsEnabled()) return false
-        return Build.VERSION.SDK_INT < 26 ||
-            manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+        return context.bookingUpdatesEnabled()
     }
 
-    suspend fun refresh() {
+    private val polling = Mutex()
+
+    suspend fun refresh() = polling.withLock {
         if (!enabled()) return
         val previous = if (prefs.contains("time_$owner")) ReviewCursor(
             prefs.getLong("time_$owner", 0), prefs.getStringSet("ids_$owner", emptySet()).orEmpty()
@@ -129,7 +178,10 @@ internal fun rememberBookingNotifications(owner: String): BookingNotifications {
     val app = LocalContext.current.applicationContext
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val notifications = remember(owner) { BookingNotifications(app, owner) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val scope = rememberCoroutineScope()
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) scope.launch { notifications.refresh() }
+    }
     LaunchedEffect(notifications, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             if (notifications.prepare()) permission.launch(Manifest.permission.POST_NOTIFICATIONS)

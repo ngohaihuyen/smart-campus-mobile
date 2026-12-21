@@ -21,6 +21,11 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.example.smart_campus.notifications.bookingUpdatesEnabled
+import com.example.smart_campus.notifications.openBookingSettings
+import com.example.smart_campus.notifications.testBookingChannel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,7 +50,12 @@ fun UserProfileScreen(
     onBackClick: () -> Unit = {},
     onLogoutClick: () -> Unit = {}
 ) {
-    var bookingRemindersEnabled by remember { mutableStateOf(true) }
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(context) {
+        enabled = context.bookingUpdatesEnabled()
+        onPauseOrDispose { }
+    }
     var showRulesDialog by remember { mutableStateOf(false) }
 
     // Hộp thoại quy định đặt phòng của trường
@@ -279,53 +289,30 @@ fun UserProfileScreen(
                         fontWeight = FontWeight.Bold
                     )
 
-                    // Dòng Switch bật/tắt thông báo nhắc lịch
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        Modifier.fillMaxWidth().clickable { context.openBookingSettings() }.padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFFE6F2F3)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.NotificationsActive,
-                                    contentDescription = "Reminders",
-                                    tint = TealAccent,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "Booking Reminders",
-                                    color = TextNavyDark,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "Notify 30 mins before session",
-                                    color = TextMuted,
-                                    fontSize = 11.sp
-                                )
-                            }
-                        }
-
-                        Switch(
-                            checked = bookingRemindersEnabled,
-                            onCheckedChange = { bookingRemindersEnabled = it },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = TealAccent,
-                                uncheckedThumbColor = Color.White,
-                                uncheckedTrackColor = BorderGray
+                        Icon(Icons.Outlined.NotificationsActive, null, tint = TealAccent, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Booking updates", color = TextNavyDark, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (enabled) "On · Manage in Android settings" else "Off · Tap to allow notifications",
+                                color = TextMuted, fontSize = 11.sp
                             )
-                        )
+                        }
+                        Icon(Icons.Rounded.ChevronRight, "Notification settings", tint = TextMuted)
+                    }
+                    if (enabled) {
+                        TextButton(onClick = {
+                            if (!context.testBookingChannel()) {
+                                enabled = context.bookingUpdatesEnabled()
+                                context.openBookingSettings()
+                            } else {
+                                android.widget.Toast.makeText(context, "Check your notification shade", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }) { Text("Send test notification", color = TealAccent) }
                     }
 
                     HorizontalDivider(thickness = 1.dp, color = Color(0xFFF2F4F7))
