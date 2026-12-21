@@ -1,6 +1,5 @@
 package com.example.smart_campus.ui.theme.screen_user
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,7 +10,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Search
@@ -100,8 +98,6 @@ fun UserFacilitiesScreen(
     freeRoomsState: FreeRoomsState = FreeRoomsState.Off,
     onCheckFreeRooms: (facilityIds: List<String>, epochDay: Long, startMinute: Int, endMinute: Int) -> Unit = { _, _, _, _ -> },
     onClearFreeRooms: () -> Unit = {},
-    onOpenMyBookings: (() -> Unit)? = null,
-    onOpenBookingHistory: (() -> Unit)? = null
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(ALL_CATEGORIES) }
@@ -198,12 +194,6 @@ fun UserFacilitiesScreen(
                         )
                     }
 
-                    if (onOpenMyBookings != null) {
-                        TextButton(onClick = onOpenMyBookings) {
-                            Text("My Bookings", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-
                     Row(
                         modifier = Modifier
                             .height(34.dp)
@@ -239,31 +229,7 @@ fun UserFacilitiesScreen(
                     modifier = Modifier.size(40.dp)
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                if (onOpenBookingHistory == null) {
-                    Text("Facilities", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Book a Room", modifier = Modifier.weight(1f), color = Color.White,
-                            fontSize = 22.sp, fontWeight = FontWeight.Bold
-                        )
-                        OutlinedButton(
-                            onClick = onOpenBookingHistory,
-                            shape = CircleShape,
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                        ) {
-                            Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("History", fontSize = 12.sp)
-                        }
-                    }
-                }
+                Text("Facilities", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
 
                 Spacer(modifier = Modifier.height(16.dp))
 

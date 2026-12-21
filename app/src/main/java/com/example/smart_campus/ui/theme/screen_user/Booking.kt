@@ -1,5 +1,6 @@
 package com.example.smart_campus.ui.theme.screen_user
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -7,11 +8,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.Schedule
@@ -20,6 +23,7 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +36,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.smart_campus.ui.BookingHistoryDetails
+import com.example.smart_campus.ui.BookingHistoryHeader
 import com.example.smart_campus.ui.theme.*
 import com.example.smart_campus.viewmodel.MyBookingsUiState
 
@@ -43,56 +49,9 @@ enum class BookingStatusType(
     APPROVED("APPROVED", Color(0xFFDCFCE7), Color(0xFF15803D)),
     PENDING("PENDING", Color(0xFFFEF3C7), Color(0xFFB45309)),
     CANCELLED("CANCELLED", Color(0xFFF2F4F7), Color(0xFF475467)),
-    REJECTED("REJECTED", Color(0xFFFEE4E2), Color(0xFFD92D20))
+    REJECTED("REJECTED", Color(0xFFFEE4E2), Color(0xFFD92D20)),
+    UNKNOWN("UNKNOWN", Color(0xFFF2F4F7), Color(0xFF475467))
 }
-
-data class UserReservationUiModel(
-    val id: String,
-    val facilityName: String,
-    val category: String,
-    val date: String,
-    val timeSlot: String,
-    val duration: String,
-    val status: BookingStatusType,
-    val isUpcoming: Boolean,
-    val facilityId: String = "",
-    // B04: PENDING luôn hủy được, APPROVED chỉ trước giờ bắt đầu (ViewModel tính theo giờ thật)
-    val canCancel: Boolean = status == BookingStatusType.APPROVED || status == BookingStatusType.PENDING
-)
-
-/** Dữ liệu mẫu chỉ dùng cho @Preview. Khi chạy app, danh sách lấy từ API (MyBookingsViewModel). */
-internal val previewReservations = listOf(
-    UserReservationUiModel(
-        id = "1",
-        facilityName = "Phòng tự học A101",
-        category = "Study Room",
-        date = "Jan 15, 2030",
-        timeSlot = "09:00 – 10:00",
-        duration = "1h",
-        status = BookingStatusType.APPROVED,
-        isUpcoming = true
-    ),
-    UserReservationUiModel(
-        id = "2",
-        facilityName = "Hội trường B201",
-        category = "Auditorium",
-        date = "Jan 16, 2030",
-        timeSlot = "13:00 – 14:30",
-        duration = "1h30m",
-        status = BookingStatusType.PENDING,
-        isUpcoming = true
-    ),
-    UserReservationUiModel(
-        id = "3",
-        facilityName = "Phòng tự học A102",
-        category = "Study Room",
-        date = "Dec 01, 2026",
-        timeSlot = "10:00 – 11:00",
-        duration = "1h",
-        status = BookingStatusType.CANCELLED,
-        isUpcoming = false
-    )
-)
 
 @Composable
 fun MyBookingsScreen(
@@ -101,40 +60,42 @@ fun MyBookingsScreen(
     onBackClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
     onBrowseFacilitiesClick: () -> Unit = {},
-    onViewBookingClick: (UserReservationUiModel) -> Unit = {},
-    // Dữ liệu thật từ MyBookingsViewModel (B03), hủy qua B04
-    uiState: MyBookingsUiState = MyBookingsUiState.Success(previewReservations),
+    onOpenFacility: (UserFacilityUiModel) -> Unit = {},
+    onHistory: () -> Unit = {},
+    requestedFilter: ReservationFilter? = null,
+    onFilterConsumed: () -> Unit = {},
+    uiState: MyBookingsUiState,
     cancellingId: String? = null,
     onRetry: () -> Unit = {},
-    onCancelBooking: (UserReservationUiModel) -> Unit = {}
+    onCancelBooking: (String) -> Unit = {}
 ) {
-    var searchQuery by remember { mutableStateOf("") }
-    val filterTabs = listOf("All", "Upcoming", "Past", "Pending", "Cancelled")
-    var selectedFilter by remember { mutableStateOf("All") }
-    var bookingToCancel by remember { mutableStateOf<UserReservationUiModel?>(null) }
-
-    val reservations = (uiState as? MyBookingsUiState.Success)?.reservations.orEmpty()
-
-    val filteredReservations = reservations.filter { item ->
-        val matchesSearch = searchQuery.isBlank() ||
-                item.facilityName.contains(searchQuery.trim(), ignoreCase = true) ||
-                item.category.contains(searchQuery.trim(), ignoreCase = true) ||
-                item.date.contains(searchQuery.trim(), ignoreCase = true)
-
-        val matchesTab = when (selectedFilter) {
-            "Upcoming" -> item.isUpcoming && item.status != BookingStatusType.CANCELLED
-            "Past" -> !item.isUpcoming
-            "Pending" -> item.status == BookingStatusType.PENDING
-            "Cancelled" -> item.status == BookingStatusType.CANCELLED || item.status == BookingStatusType.REJECTED
-            else -> true
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedFilter by rememberSaveable { mutableStateOf(ReservationFilter.ALL) }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var cancelId by remember { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
+    val tabsScroll = rememberScrollState()
+    LaunchedEffect(requestedFilter) {
+        if (requestedFilter != null) {
+            searchQuery = ""
+            selectedFilter = requestedFilter
+            selectedId = null
+            cancelId = null
+            tabsScroll.scrollTo(0)
+            listState.requestScrollToItem(0)
+            onFilterConsumed()
         }
-        matchesSearch && matchesTab
     }
 
-    // Hộp thoại xác nhận khi bấm Cancel
-    bookingToCancel?.let { target ->
+    val reservations = (uiState as? MyBookingsUiState.Success)?.reservations.orEmpty()
+    val filteredReservations = remember(reservations, selectedFilter, searchQuery) {
+        reservations.filteredBy(selectedFilter, searchQuery)
+    }
+    val selected = reservations.find { it.id == selectedId }
+    val target = reservations.find { it.id == cancelId && it.canCancel }
+    if (target != null && cancellingId == null) {
         AlertDialog(
-            onDismissRequest = { bookingToCancel = null },
+            onDismissRequest = { cancelId = null },
             containerColor = Color.White,
             title = {
                 Text(
@@ -155,8 +116,8 @@ fun MyBookingsScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        onCancelBooking(target)
-                        bookingToCancel = null
+                        onCancelBooking(target.id)
+                        cancelId = null
                     },
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD92D20))
@@ -165,11 +126,37 @@ fun MyBookingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { bookingToCancel = null }) {
+                TextButton(onClick = { cancelId = null }) {
                     Text("Keep Booking", color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         )
+    }
+
+    if (selected != null) {
+        BackHandler { selectedId = null }
+        Column(
+            Modifier.fillMaxSize().background(TealGradientStart).statusBarsPadding()
+                .background(ScreenBgGray).padding(bottom = bottomPadding)
+        ) {
+            BookingHistoryHeader("Booking Details", onBack = { selectedId = null })
+            BookingHistoryDetails(selected.booking, admin = false) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    selected.facility?.let { room ->
+                        TextButton(onClick = { onOpenFacility(room) }) {
+                            Text("View facility", color = TealAccent)
+                        }
+                    }
+                    if (selected.canCancel) {
+                        TextButton(onClick = { cancelId = selected.id }, enabled = cancellingId == null) {
+                            Text(if (cancellingId == selected.id) "Cancelling..." else "Cancel reservation",
+                                color = Color(0xFFD92D20))
+                        }
+                    }
+                }
+            }
+        }
+        return
     }
 
     Box(
@@ -217,6 +204,13 @@ fun MyBookingsScreen(
                             tint = Color.White,
                             modifier = Modifier.size(24.dp)
                         )
+                    }
+
+                    TextButton(onClick = onHistory) {
+                        Icon(Icons.Filled.History, contentDescription = null, tint = Color.White,
+                            modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("History", color = Color.White, fontWeight = FontWeight.SemiBold)
                     }
 
                     Row(
@@ -309,10 +303,10 @@ fun MyBookingsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
+                                .horizontalScroll(tabsScroll),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            filterTabs.forEach { tab ->
+                            ReservationFilter.entries.forEach { tab ->
                                 val isSelected = selectedFilter == tab
                                 Box(
                                     modifier = Modifier
@@ -327,7 +321,7 @@ fun MyBookingsScreen(
                                         .padding(horizontal = 14.dp, vertical = 6.dp)
                                 ) {
                                     Text(
-                                        text = tab,
+                                        text = tab.label,
                                         color = if (isSelected) Color.White else TextNavyDark,
                                         fontSize = 12.sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
@@ -349,13 +343,14 @@ fun MyBookingsScreen(
                         text = when (uiState) {
                             is MyBookingsUiState.Loading -> "Loading reservations..."
                             is MyBookingsUiState.Error -> "Could not load reservations"
-                            is MyBookingsUiState.Success -> "${filteredReservations.size} reservations found"
+                            is MyBookingsUiState.Success -> if (filteredReservations.size == 1) "1 reservation found"
+                                else "${filteredReservations.size} reservations found"
                         },
                         color = TextNavyDark,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    if (searchQuery.isNotBlank() || selectedFilter != "All") {
+                    if (searchQuery.isNotBlank() || selectedFilter != ReservationFilter.ALL) {
                         Text(
                             text = "Reset",
                             color = TealAccent,
@@ -363,7 +358,7 @@ fun MyBookingsScreen(
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.clickable {
                                 searchQuery = ""
-                                selectedFilter = "All"
+                                selectedFilter = ReservationFilter.ALL
                             }
                         )
                     }
@@ -433,6 +428,7 @@ fun MyBookingsScreen(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
@@ -446,9 +442,10 @@ fun MyBookingsScreen(
                         UserReservationCard(
                             booking = booking,
                             isCancelling = booking.id == cancellingId,
+                            cancelEnabled = cancellingId == null,
                             modifier = Modifier.padding(horizontal = 20.dp),
-                            onViewClick = { onViewBookingClick(booking) },
-                            onCancelClick = { bookingToCancel = booking }
+                            onViewClick = { selectedId = booking.id },
+                            onCancelClick = { cancelId = booking.id }
                         )
                     }
                 }
@@ -461,7 +458,8 @@ fun MyBookingsScreen(
 private fun UserReservationCard(
     booking: UserReservationUiModel,
     modifier: Modifier = Modifier,
-    isCancelling: Boolean = false,
+    isCancelling: Boolean,
+    cancelEnabled: Boolean,
     onViewClick: () -> Unit,
     onCancelClick: () -> Unit
 ) {
@@ -563,7 +561,7 @@ private fun UserReservationCard(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "${booking.timeSlot} (${booking.duration})",
+                        text = if (booking.duration.isBlank()) booking.timeSlot else "${booking.timeSlot} (${booking.duration})",
                         color = Color(0xFF344054),
                         fontSize = 12.sp
                     )
@@ -583,11 +581,11 @@ private fun UserReservationCard(
                 ) {
                     Text(
                         text = if (isCancelling) "Cancelling..." else "Cancel",
-                        color = if (isCancelling) TextMuted else Color(0xFFD92D20),
+                        color = if (!cancelEnabled) TextMuted else Color(0xFFD92D20),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
-                            .clickable(enabled = !isCancelling) { onCancelClick() }
+                            .clickable(enabled = cancelEnabled) { onCancelClick() }
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
@@ -673,7 +671,11 @@ fun MyBookingsScreenPreview() {
                 UserBottomNavBar(selectedIndex = 2, onTabSelected = {})
             }
         ) { innerPadding ->
-            MyBookingsScreen(userName = "Nguyễn An", bottomPadding = innerPadding.calculateBottomPadding())
+            MyBookingsScreen(
+                userName = "Nguyễn An",
+                bottomPadding = innerPadding.calculateBottomPadding(),
+                uiState = MyBookingsUiState.Success(emptyList())
+            )
         }
     }
 }

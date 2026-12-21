@@ -153,7 +153,7 @@ fun BookingHistoryScreen(
 }
 
 @Composable
-private fun BookingHistoryHeader(
+internal fun BookingHistoryHeader(
     title: String,
     onBack: () -> Unit,
     subtitle: String? = null,
@@ -201,7 +201,11 @@ private fun BookingHistoryCard(booking: Booking, admin: Boolean, onDetails: () -
 }
 
 @Composable
-private fun BookingHistoryDetails(booking: Booking, admin: Boolean) {
+internal fun BookingHistoryDetails(
+    booking: Booking,
+    admin: Boolean,
+    actions: (@Composable () -> Unit)? = null
+) {
     val schedule = remember(booking.startTime, booking.endTime) { booking.schedule() }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -228,6 +232,7 @@ private fun BookingHistoryDetails(booking: Booking, admin: Boolean) {
                 }
             }
         }
+        if (actions != null) item { actions() }
     }
 }
 

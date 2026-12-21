@@ -14,7 +14,7 @@ import com.example.smart_campus.ui.theme.screen_user.campusDay
 import com.example.smart_campus.ui.theme.screen_user.campusMinuteOfDay
 import com.example.smart_campus.ui.theme.screen_user.clockLabel
 import com.example.smart_campus.ui.theme.screen_user.dateShortLabel
-import com.example.smart_campus.ui.theme.screen_user.parseApiTime
+import com.example.smart_campus.ui.theme.screen_user.upcomingRange
 import com.example.smart_campus.ui.theme.screen_user.toUiModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -105,11 +105,8 @@ internal fun dashboardFor(
     val summary = mine?.let { rows ->
         // B03 is sorted by creation time, not the scheduled start time.
         val upcoming = rows.mapNotNull { booking ->
-            if (booking.status != "PENDING" && booking.status != "APPROVED") return@mapNotNull null
-            val start = parseApiTime(booking.startTime) ?: return@mapNotNull null
-            val end = parseApiTime(booking.endTime) ?: return@mapNotNull null
-            if (start <= now || end <= start) return@mapNotNull null
-            Triple(start, end, booking)
+            val range = booking.upcomingRange(now) ?: return@mapNotNull null
+            Triple(range.startMs, range.endMs, booking)
         }.sortedBy { it.first }
 
         BookingSummary(

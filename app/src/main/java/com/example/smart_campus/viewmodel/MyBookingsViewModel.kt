@@ -8,22 +8,17 @@ import com.example.smart_campus.data.repository.BookingRepository
 import com.example.smart_campus.data.repository.FacilityRepository
 import com.example.smart_campus.model.dto.Booking
 import com.example.smart_campus.model.network.RetrofitClient
-import com.example.smart_campus.ui.theme.screen_user.BookingStatusType
-import com.example.smart_campus.ui.theme.screen_user.UserFacilityUiModel
 import com.example.smart_campus.ui.theme.screen_user.UserReservationUiModel
-import com.example.smart_campus.ui.theme.screen_user.campusDay
-import com.example.smart_campus.ui.theme.screen_user.campusMinuteOfDay
-import com.example.smart_campus.ui.theme.screen_user.clockLabel
-import com.example.smart_campus.ui.theme.screen_user.dateShortLabel
-import com.example.smart_campus.ui.theme.screen_user.durationLabel
-import com.example.smart_campus.ui.theme.screen_user.parseApiTime
+import com.example.smart_campus.ui.theme.screen_user.canCancelAt
+import com.example.smart_campus.ui.theme.screen_user.toReservation
 import com.example.smart_campus.ui.theme.screen_user.toUiModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface MyBookingsUiState {
     data object Loading : MyBookingsUiState
@@ -31,68 +26,79 @@ sealed interface MyBookingsUiState {
     data class Error(val message: String) : MyBookingsUiState
 }
 
-/**
- * Tab My Bookings: B03 lấy lịch đặt của tôi, B04 hủy lịch.
- * Hủy xong khung giờ đó được trả lại (backend chỉ tính PENDING / APPROVED là đã giữ chỗ).
- */
 class MyBookingsViewModel(
+    private val userId: String,
     private val bookingRepository: BookingRepository,
     private val facilityRepository: FacilityRepository,
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
-
     private val _uiState = MutableStateFlow<MyBookingsUiState>(MyBookingsUiState.Loading)
-    val uiState: StateFlow<MyBookingsUiState> = _uiState.asStateFlow()
-
-    /** Lịch đang được hủy (để làm mờ nút Cancel). */
+    val uiState = _uiState.asStateFlow()
     private val _cancellingId = MutableStateFlow<String?>(null)
-    val cancellingId: StateFlow<String?> = _cancellingId.asStateFlow()
-
-    /** Thông báo một lần (Toast). */
+    val cancellingId = _cancellingId.asStateFlow()
     private val _message = MutableStateFlow<String?>(null)
-    val message: StateFlow<String?> = _message.asStateFlow()
-
-    // facilityId -> phòng, để hiện loại phòng và mở lại màn chi tiết
-    private var facilities: Map<String, UserFacilityUiModel> = emptyMap()
+    val message = _message.asStateFlow()
     private var loadJob: Job? = null
 
-    /** Gọi mỗi lần mở tab để thấy trạng thái mới nhất (Admin có thể vừa duyệt / từ chối). */
     fun load() {
-        loadJob?.cancel()
+        if (_cancellingId.value != null || loadJob?.isActive == true) return
         loadJob = viewModelScope.launch {
-            // Đang có danh sách thì giữ nguyên trên màn hình trong lúc tải lại
             if (_uiState.value !is MyBookingsUiState.Success) _uiState.value = MyBookingsUiState.Loading
-            val facilitiesJob = if (facilities.isEmpty()) async { facilityRepository.getAllFacilities() } else null
-            val bookings = bookingRepository.getMyBookings()
-            // Không lấy được danh sách phòng thì vẫn hiện lịch đặt, chỉ thiếu nhãn loại phòng
-            facilitiesJob?.await()?.onSuccess { list -> facilities = list.associate { it.facilityId to it.toUiModel() } }
-            _uiState.value = bookings.fold(
-                onSuccess = { list -> MyBookingsUiState.Success(list.map { it.toReservation() }) },
-                onFailure = { e -> MyBookingsUiState.Error(e.message ?: "Không tải được lịch đặt") },
+            _uiState.value = fetch()
+        }
+    }
+
+    internal suspend fun fetch(): MyBookingsUiState = withContext(Dispatchers.Default) {
+        val rooms = async { facilityRepository.getAllFacilities() }
+        val bookings = bookingRepository.getMyBookings()
+        // B03 includes the room name even if the facilities service is unavailable.
+        val facilities = rooms.await().getOrNull().orEmpty().associate { it.facilityId to it.toUiModel() }
+        bookings.fold(
+            onSuccess = { list ->
+                val timestamp = now()
+                val mine = list.filter { it.userId == userId }.distinctBy { it.bookingId }
+                MyBookingsUiState.Success(mine.map { it.toReservation(facilities[it.facilityId], timestamp) })
+            },
+            onFailure = { MyBookingsUiState.Error(it.message ?: "Không tải được lịch đặt") }
+        )
+    }
+
+    fun cancel(id: String) {
+        if (_cancellingId.value != null) return
+        val current = _uiState.value as? MyBookingsUiState.Success ?: return
+        val target = current.reservations.find { it.id == id } ?: return
+        // An older in-flight GET must never overwrite the result of DELETE.
+        loadJob?.cancel()
+        _cancellingId.value = id
+        viewModelScope.launch {
+            val result = cancelReservation(target.booking)
+            _cancellingId.value = null
+            result.fold(
+                onSuccess = { updated ->
+                    val timestamp = now()
+                    _uiState.value = MyBookingsUiState.Success(current.reservations.map {
+                        val booking = if (it.id == id) updated else it.booking
+                        booking.toReservation(it.facility, timestamp)
+                    })
+                    _message.value = "Đã hủy lịch đặt ${target.facilityName}"
+                },
+                onFailure = {
+                    _message.value = it.message ?: "Hủy lịch thất bại"
+                    load() // An admin may have reviewed the request while the dialog was open.
+                }
             )
         }
     }
 
-    fun cancel(reservation: UserReservationUiModel) {
-        if (_cancellingId.value != null) return
-        viewModelScope.launch {
-            _cancellingId.value = reservation.id
-            bookingRepository.cancelBooking(reservation.id).fold(
-                onSuccess = { updated ->
-                    _message.value = "Đã hủy lịch đặt ${reservation.facilityName}"
-                    val current = _uiState.value
-                    if (current is MyBookingsUiState.Success) {
-                        _uiState.value = MyBookingsUiState.Success(
-                            current.reservations.map { if (it.id == updated.bookingId) updated.toReservation() else it }
-                        )
-                    }
-                },
-                onFailure = { e ->
-                    _message.value = e.message ?: "Hủy lịch thất bại"
-                    load() // trạng thái có thể đã đổi (VD: Admin vừa từ chối)
-                },
-            )
-            _cancellingId.value = null
+    internal suspend fun cancelReservation(booking: Booking): Result<Booking> {
+        if (booking.userId != userId || !booking.canCancelAt(now())) {
+            return Result.failure(IllegalStateException("Lịch đặt này không thể hủy"))
+        }
+        return bookingRepository.cancelBooking(booking.bookingId).mapCatching { updated ->
+            check(updated.userId == userId && updated.bookingId == booking.bookingId && updated.status == "CANCELLED") {
+                "Máy chủ chưa xác nhận hủy lịch đặt"
+            }
+            updated
         }
     }
 
@@ -100,36 +106,13 @@ class MyBookingsViewModel(
         _message.value = null
     }
 
-    /** Phòng của một lịch đặt (để mở màn chi tiết). */
-    fun facilityFor(facilityId: String): UserFacilityUiModel? = facilities[facilityId]
-
-    private fun Booking.toReservation(): UserReservationUiModel {
-        val start = parseApiTime(startTime) ?: 0L
-        val end = parseApiTime(endTime) ?: start
-        val nowMs = now()
-        val statusType = BookingStatusType.entries.firstOrNull { it.name == status } ?: BookingStatusType.PENDING
-        return UserReservationUiModel(
-            id = bookingId,
-            facilityId = facilityId,
-            facilityName = facilityName ?: facilities[facilityId]?.name ?: "Phòng #$facilityId",
-            category = facilities[facilityId]?.category.orEmpty(),
-            date = dateShortLabel(campusDay(start)),
-            timeSlot = "${clockLabel(campusMinuteOfDay(start))} – ${clockLabel(campusMinuteOfDay(end))}",
-            duration = durationLabel(((end - start) / 60_000L).toInt()),
-            status = statusType,
-            isUpcoming = end > nowMs,
-            // Giống backend B04: PENDING luôn hủy được, APPROVED chỉ trước giờ bắt đầu
-            canCancel = statusType == BookingStatusType.PENDING ||
-                (statusType == BookingStatusType.APPROVED && start > nowMs),
-        )
-    }
-
     companion object {
-        val Factory = viewModelFactory {
+        fun factory(userId: String) = viewModelFactory {
             initializer {
                 MyBookingsViewModel(
-                    bookingRepository = BookingRepository(RetrofitClient.apiService),
-                    facilityRepository = FacilityRepository(RetrofitClient.apiService),
+                    userId,
+                    BookingRepository(RetrofitClient.apiService),
+                    FacilityRepository(RetrofitClient.apiService),
                 )
             }
         }
