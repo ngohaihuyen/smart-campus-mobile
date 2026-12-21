@@ -11,6 +11,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -26,8 +27,8 @@ import com.example.smart_campus.model.User
 import com.example.smart_campus.ui.BookingHistoryScreen
 import com.example.smart_campus.ui.admin.AdminNavigation
 import com.example.smart_campus.ui.theme.*
-import com.example.smart_campus.viewmodel.AvailabilityUiState
 import com.example.smart_campus.viewmodel.BookingResult
+import com.example.smart_campus.viewmodel.DashboardViewModel
 import com.example.smart_campus.viewmodel.FacilitiesViewModel
 import com.example.smart_campus.viewmodel.FacilityDetailsViewModel
 import com.example.smart_campus.viewmodel.FreeRoomsViewModel
@@ -130,13 +131,8 @@ private fun UserNavigation(user: User, onLogout: () -> Unit) {
         composable(AppRoute.FacilityDetails.route) {
             val facility = selectedFacility
             if (facility == null) {
-                // Mở từ chỗ chưa gắn phòng cụ thể (VD: Dashboard còn dữ liệu mẫu)
-                FacilityDetailsScreen(
-                    facility = null,
-                    userName = user.fullName,
-                    availability = AvailabilityUiState.Error("Hãy chọn một phòng trong tab Facilities để đặt"),
-                    onBackClick = { rootNavController.popBackStack() }
-                )
+                // The activity was recreated without the selected room. Avoid preview data.
+                LaunchedEffect(Unit) { rootNavController.popBackStack() }
             } else {
                 FacilityDetailsRoute(
                     userName = user.fullName,
@@ -217,7 +213,7 @@ fun UserMainScreen(
     targetTabRoute: String? = null,
     onTargetTabConsumed: () -> Unit = {},
     onLogout: () -> Unit,
-    onOpenFacilityDetails: (UserFacilityUiModel?) -> Unit = {}
+    onOpenFacilityDetails: (UserFacilityUiModel) -> Unit
 ) {
     val tabNavController = rememberNavController()
     val navBackStackEntry by tabNavController.currentBackStackEntryAsState()
@@ -280,13 +276,33 @@ fun UserMainScreen(
         ) {
             // TAB 0: Home (User Dashboard)
             composable(AppRoute.Home.route) {
+                val context = LocalContext.current
+                val dashboard: DashboardViewModel = viewModel(
+                    key = "dashboard_${user.id}",
+                    factory = DashboardViewModel.factory(user.id)
+                )
+                val state by dashboard.uiState.collectAsStateWithLifecycle()
+                LifecycleResumeEffect(dashboard) {
+                    dashboard.refresh()
+                    onPauseOrDispose { dashboard.pause() }
+                }
                 UserDashboardScreen(
                     userName = user.fullName,
+                    state = state,
+                    onRetry = dashboard::refresh,
                     bottomPadding = innerPadding.calculateBottomPadding(),
                     onProfileClick = { switchToTab(AppRoute.Profile.route) },
                     onBookFacilityClick = { switchToTab(AppRoute.Facilities.route) },
                     onViewAllBookingsClick = ::openBookingHistory,
-                    onBookingItemClick = { onOpenFacilityDetails(null) }
+                    onBookingItemClick = { booking ->
+                        val room = booking.facility
+                        if (room != null) {
+                            onOpenFacilityDetails(room)
+                        } else {
+                            Toast.makeText(context, "Room details unavailable. Refreshing…", Toast.LENGTH_SHORT).show()
+                            dashboard.refresh()
+                        }
+                    }
                 )
             }
 

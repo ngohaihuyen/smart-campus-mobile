@@ -1,7 +1,6 @@
 package com.example.smart_campus.ui.theme.screen_user
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -36,46 +35,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.example.smart_campus.ui.theme.*
-
-// Data model mẫu cho danh sách lịch đặt phòng sắp tới
-data class UpcomingBookingUiModel(
-    val id: String,
-    val badgeLetter: String,
-    val facilityName: String,
-    val dateTimeText: String,
-    val status: String // "PENDING" hoặc "APPROVED"
-)
+import com.example.smart_campus.viewmodel.DashboardUiState
+import com.example.smart_campus.viewmodel.UpcomingBookingUiModel
 
 @Composable
 fun UserDashboardScreen(
     userName: String,
+    state: DashboardUiState,
+    onRetry: () -> Unit,
     bottomPadding: Dp = 0.dp,
     onProfileClick: () -> Unit = {},
     onBookFacilityClick: () -> Unit = {},
     onViewAllBookingsClick: () -> Unit = {},
     onBookingItemClick: (UpcomingBookingUiModel) -> Unit = {},
-    onNavigateTab: (Int) -> Unit = {}
 ) {
-
-
-    val sampleBookings = remember {
-        listOf(
-            UpcomingBookingUiModel(
-                id = "1",
-                badgeLetter = "A",
-                facilityName = "Lecture Hall A21",
-                dateTimeText = "Oct 24, 2026 • 14:30 – 16:45",
-                status = "PENDING"
-            ),
-            UpcomingBookingUiModel(
-                id = "2",
-                badgeLetter = "S",
-                facilityName = "Seminar Room 102",
-                dateTimeText = "Oct 28, 2026 • 09:00 – 11:00",
-                status = "APPROVED"
-            )
-        )
-    }
+        val summary = state.bookings
+        val spaces = state.availableSpaces
 
         Box(
             modifier = Modifier
@@ -203,7 +178,7 @@ fun UserDashboardScreen(
                             icon = Icons.Outlined.Event,
                             iconTint = TealAccent,
                             iconBg = Color(0xFFE6F2F3),
-                            value = "2",
+                            value = summary?.upcoming?.toString() ?: "—",
                             label = "Upcoming Bookings"
                         )
                         DashboardStatCard(
@@ -211,7 +186,7 @@ fun UserDashboardScreen(
                             icon = Icons.Outlined.Schedule,
                             iconTint = Color(0xFFD97706),
                             iconBg = Color(0xFFFEF3C7),
-                            value = "1",
+                            value = summary?.pending?.toString() ?: "—",
                             label = "Pending Approval"
                         )
                     }
@@ -225,7 +200,7 @@ fun UserDashboardScreen(
                             icon = Icons.Outlined.CalendarToday,
                             iconTint = TealAccent,
                             iconBg = Color(0xFFE6F2F3),
-                            value = "12",
+                            value = summary?.total?.toString() ?: "—",
                             label = "Total Bookings"
                         )
                         DashboardStatCard(
@@ -233,7 +208,7 @@ fun UserDashboardScreen(
                             icon = Icons.Outlined.Domain,
                             iconTint = Color(0xFF15803D),
                             iconBg = Color(0xFFDCFCE7),
-                            value = "24",
+                            value = spaces?.toString() ?: "—",
                             label = "Available Spaces"
                         )
                     }
@@ -242,7 +217,7 @@ fun UserDashboardScreen(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 // THẺ KÊU GỌI ĐẶT PHÒNG NHANH (Quick Action CTA Card)
-                QuickActionBookingCard(onBookClick = onBookFacilityClick)
+                QuickActionBookingCard(spaces = spaces, onBookClick = onBookFacilityClick)
 
                 Spacer(modifier = Modifier.height(18.dp))
 
@@ -273,7 +248,32 @@ fun UserDashboardScreen(
 
                 // DANH SÁCH CÁC THẺ LỊCH HẸN SẮP TỚI
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    sampleBookings.forEach { booking ->
+                    if (state.loading && summary == null) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = TealAccent)
+                    } else if (summary == null || spaces == null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = when {
+                                    summary == null && spaces == null -> "Couldn't load the dashboard."
+                                    summary == null -> "Couldn't load your bookings."
+                                    else -> "Couldn't load room details."
+                                },
+                                modifier = Modifier.weight(1f),
+                                color = TextMuted,
+                                fontSize = 13.sp
+                            )
+                            TextButton(onClick = onRetry, enabled = !state.loading) {
+                                Text("Try again", color = TealAccent)
+                            }
+                        }
+                    }
+                    if (summary?.upcoming == 0) {
+                        Text("No upcoming bookings", color = TextMuted, fontSize = 13.sp)
+                    }
+                    summary?.nextBookings?.forEach { booking ->
                         UpcomingBookingItemCard(
                             booking = booking,
                             onClick = { onBookingItemClick(booking) }
@@ -342,7 +342,7 @@ private fun DashboardStatCard(
 }
 
 @Composable
-private fun QuickActionBookingCard(onBookClick: () -> Unit) {
+private fun QuickActionBookingCard(spaces: Int?, onBookClick: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -388,7 +388,12 @@ private fun QuickActionBookingCard(onBookClick: () -> Unit) {
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Browse 24 rooms & labs available today",
+                    text = when (spaces) {
+                        null -> "Browse rooms & labs"
+                        0 -> "No rooms or labs available today"
+                        1 -> "Browse 1 space available today"
+                        else -> "Browse $spaces rooms & labs available today"
+                    },
                     color = TextMuted,
                     fontSize = 12.sp
                 )
@@ -448,7 +453,7 @@ private fun UpcomingBookingItemCard(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = booking.badgeLetter,
+                    text = booking.facilityName.take(1).uppercase(),
                     color = TealAccent,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
@@ -574,7 +579,7 @@ fun UserBottomNavBar(
 @Composable
 fun UserDashboardScreenPreview() {
     MaterialTheme {
-        UserDashboardScreen(userName = "Nguyễn An")
+        UserDashboardScreen(userName = "Nguyễn An", state = DashboardUiState(), onRetry = {})
     }
 }
 
