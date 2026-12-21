@@ -1,7 +1,7 @@
 package com.example.smart_campus.model.network
 
 import com.example.smart_campus.model.dto.*
-import com.google.gson.JsonObject
+import okhttp3.RequestBody
 import retrofit2.Response
 import retrofit2.http.*
 
@@ -111,14 +111,7 @@ interface ApiService {
     @PATCH("admin/facilities/{facilityId}")
     suspend fun updateFacility(
         @Path("facilityId") facilityId: String,
-        @Body request: UpdateFacilityRequest
-    ): Response<ApiResponse<FacilityMutationResponse>>
-
-    // AD04 (Mở lại phòng): Truyền UpdateFacilityRequest.buildReopenBody() để gửi explicit null
-    @PATCH("admin/facilities/{facilityId}")
-    suspend fun reopenFacility(
-        @Path("facilityId") facilityId: String,
-        @Body body: JsonObject = UpdateFacilityRequest.buildReopenBody()
+        @Body request: RequestBody
     ): Response<ApiResponse<FacilityMutationResponse>>
 
     // Lối tắt ngừng sử dụng/ẩn phòng (soft-disable, trả về {facility, affectedBookings})

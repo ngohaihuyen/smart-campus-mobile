@@ -150,7 +150,7 @@ internal fun CampusVectorIcon(
     }
 }
 
-/** White outline notification bell used in every campus header; no extra icon library needed. */
+/** White outline notification bell for the admin approval queue; no extra icon library needed. */
 @Composable
 private fun NotificationBellIcon() {
     Canvas(modifier = Modifier.size(22.dp)) {
@@ -186,6 +186,8 @@ internal fun AdminHeader(
     title: String,
     subtitle: String,
     onBack: (() -> Unit)? = null,
+    pending: Int = 0,
+    onOpenQueue: (() -> Unit)? = null,
     subtitleAction: (@Composable () -> Unit)? = null
 ) {
     Column(Modifier.fillMaxWidth().background(AdminColors.Teal).padding(start = 16.dp, end = 16.dp, top = 17.dp, bottom = 19.dp)) {
@@ -208,10 +210,18 @@ internal fun AdminHeader(
                 Text("ADMIN", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp))
             }
-            Spacer(Modifier.width(9.dp))
-            Box(Modifier.size(33.dp).background(AdminColors.TealDeep, CircleShape), contentAlignment = Alignment.Center) {
-                NotificationBellIcon()
-                Box(Modifier.align(Alignment.TopEnd).size(6.dp).background(Color(0xFF64D2D1), CircleShape))
+            if (onOpenQueue != null) {
+                Spacer(Modifier.width(9.dp))
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(AdminColors.TealDeep)
+                        .clickable(onClickLabel = "Open $pending pending bookings", onClick = onOpenQueue),
+                    contentAlignment = Alignment.Center
+                ) {
+                    NotificationBellIcon()
+                    if (pending > 0) {
+                        Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(7.dp).background(Color(0xFF64D2D1), CircleShape))
+                    }
+                }
             }
         }
         Spacer(Modifier.height(17.dp))
@@ -239,7 +249,7 @@ internal fun AdminHeader(
 @Composable
 internal fun AdminBottomBar(selected: AdminTab, onSelect: (AdminTab) -> Unit) {
     Surface(shadowElevation = 9.dp, color = Color.White) {
-        Row(Modifier.fillMaxWidth().height(62.dp), horizontalArrangement = Arrangement.SpaceAround) {
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(62.dp), horizontalArrangement = Arrangement.SpaceAround) {
             val items = listOf(
                 Triple(AdminTab.HOME, "Home", CampusIconType.GRID),
                 Triple(AdminTab.BOOKING, "Booking", CampusIconType.CALENDAR),

@@ -20,9 +20,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-enum class BookingFilter { PENDING, APPROVED, REJECTED, ALL }
+enum class BookingFilter { PENDING, APPROVED, REJECTED, CANCELLED, ALL }
 
-/** Figma admin-booking: danh sách / tìm kiếm / lọc và xử lý demo. */
+/** Figma admin-booking: danh sách / tìm kiếm / lọc và xử lý yêu cầu. */
 @Composable
 fun AdminBookingScreen(
     bookings: List<AdminBooking>,
@@ -41,9 +41,10 @@ fun AdminBookingScreen(
             BookingFilter.PENDING -> booking.status == BookingStatus.PENDING
             BookingFilter.APPROVED -> booking.status == BookingStatus.APPROVED
             BookingFilter.REJECTED -> booking.status == BookingStatus.REJECTED
+            BookingFilter.CANCELLED -> booking.status == BookingStatus.CANCELLED
             BookingFilter.ALL -> true
         }
-        matchStatus && (search.isBlank() || listOf(booking.requester, booking.facility, booking.id).any {
+        matchStatus && (search.isBlank() || listOf(booking.requester, booking.facility, booking.id, booking.userId).any {
             it.contains(search.trim(), ignoreCase = true)
         })
     }
@@ -87,13 +88,13 @@ fun AdminBookingScreen(
                 }
                 OutlinedTextField(value = search, onValueChange = { search = it }, singleLine = true,
                     modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
-                    placeholder = { Text("Search student, room or booking ID", fontSize = 11.sp) },
+                    placeholder = { Text("Search requester, room or ID", fontSize = 11.sp) },
                     leadingIcon = { CampusVectorIcon(CampusIconType.SEARCH, AdminColors.Muted, Modifier.size(19.dp)) })
             }
         }
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Needs your decision", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = AdminColors.Text)
+                Text(if (filter == BookingFilter.PENDING) "Needs your decision" else "Bookings", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = AdminColors.Text)
                 Text("${visible.size} requests", fontSize = 10.sp, color = AdminColors.Muted)
             }
         }
@@ -107,12 +108,12 @@ fun AdminBookingScreen(
             }
         }
     }
-    approveId?.let { id ->
+    approveId?.takeIf { id -> bookings.any { it.id == id && it.status == BookingStatus.PENDING && !it.roomUnavailable } }?.let { id ->
         AdminApproveDialog(bookingId = id, onDismiss = { approveId = null }, onConfirm = {
             onApprove(id); approveId = null
         })
     }
-    rejectId?.let { id ->
+    rejectId?.takeIf { id -> bookings.any { it.id == id && it.status == BookingStatus.PENDING } }?.let { id ->
         AdminRejectDialog(onDismiss = { rejectId = null }, onConfirm = { reason ->
             onReject(id, reason); rejectId = null
         })
@@ -145,19 +146,20 @@ internal fun AdminBookingCard(
                 StatusPill(booking.status)
             }
             Text(booking.requester, color = AdminColors.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text(booking.email, color = AdminColors.Muted, fontSize = 10.sp)
+            Text("Account #${booking.userId}", color = AdminColors.Muted, fontSize = 10.sp)
             HorizontalDivider(color = AdminColors.Line)
             Text(booking.facility, color = AdminColors.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Text("${booking.date}  •  ${booking.startTime}–${booking.endTime}", color = AdminColors.Muted, fontSize = 10.sp)
             Text("Purpose: ${booking.purpose}", color = AdminColors.Muted, fontSize = 10.sp)
-            if (booking.hasScheduleConflict) Text("Schedule conflict needs checking", color = AdminColors.Red, fontSize = 10.sp)
-            else Text("No scheduling conflict found (demo)", color = AdminColors.Green, fontSize = 10.sp)
+            if (booking.roomUnavailable && booking.status in listOf(BookingStatus.APPROVED, BookingStatus.PENDING)) {
+                Text("Room currently unavailable", color = AdminColors.Red, fontSize = 11.sp)
+            }
             if (booking.status == BookingStatus.PENDING) {
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     OutlinedButton(onClick = onReject, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp)) {
                         Text("Decline", color = AdminColors.Red, fontSize = 11.sp)
                     }
-                    FilledPrimaryButton("Approve", onApprove, Modifier.weight(1f))
+                    FilledPrimaryButton("Approve", onApprove, Modifier.weight(1f), enabled = !booking.roomUnavailable)
                 }
             }
             // Clear entry point from any booking card (including PENDING) to Booking Detail.

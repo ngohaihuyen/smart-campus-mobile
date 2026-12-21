@@ -1,6 +1,5 @@
 package com.example.smart_campus.ui.admin
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -14,33 +13,32 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.smart_campus.R
+import com.example.smart_campus.ui.theme.screen_user.facilityTypeLabel
 
-/** Figma admin-facilities; photo is a low-resolution crop from the supplied Figma screenshot. */
 @Composable
 fun AdminFacilitiesScreen(
     facilities: List<AdminFacility>,
     onAddFacility: () -> Unit,
     modifier: Modifier = Modifier,
-    onEditFacility: (AdminFacility) -> Unit = {}
+    onEditFacility: (AdminFacility) -> Unit = {},
+    onDeactivate: (String) -> Unit = {}
 ) {
+    var closing by remember { mutableStateOf<AdminFacility?>(null) }
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("All Categories") }
-    var status by remember { mutableStateOf("Active Status") }
-    val categories = listOf("All Categories") + facilities.map { it.type }.distinct()
+    var status by remember { mutableStateOf("All Statuses") }
+    val categories = listOf("All Categories") + facilities.map { facilityTypeLabel(it.type) }.distinct()
     val displayed = facilities.filter { item ->
-        (category == "All Categories" || item.type == category) &&
-            (status == "Active Status" ||
+        (category == "All Categories" || facilityTypeLabel(item.type) == category) &&
+            (status == "All Statuses" ||
                 (status == "Active" && item.operationalStatus == FacilityStatus.ACTIVE) ||
                 (status == "Unavailable" && item.operationalStatus == FacilityStatus.UNAVAILABLE)) &&
-            (query.isBlank() || listOf(item.name, item.type, item.location).any {
+            (query.isBlank() || listOf(item.name, facilityTypeLabel(item.type), item.location).any {
                 it.contains(query.trim(), ignoreCase = true)
             })
     }
@@ -61,7 +59,7 @@ fun AdminFacilitiesScreen(
                     CompactInput(
                         value = query,
                         onValueChange = { query = it },
-                        placeholder = "Search name, location, equipment, ...",
+                        placeholder = "Search name, location or category",
                         leading = { CampusVectorIcon(CampusIconType.SEARCH, AdminColors.Muted, Modifier.size(16.dp)) }
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -73,7 +71,7 @@ fun AdminFacilitiesScreen(
                         )
                         CompactDropdown(
                             selected = status,
-                            options = listOf("Active Status", "Active", "Unavailable"),
+                            options = listOf("All Statuses", "Active", "Unavailable"),
                             onSelect = { status = it },
                             modifier = Modifier.weight(1f)
                         )
@@ -98,32 +96,39 @@ fun AdminFacilitiesScreen(
                 Text("No facilities found", modifier = Modifier.padding(16.dp), color = AdminColors.Muted)
             }
             items(displayed, key = { it.id }) { facility ->
-                FacilityFigmaCard(facility = facility, onEdit = { onEditFacility(facility) })
+                FacilityFigmaCard(facility = facility, onEdit = { onEditFacility(facility) }, onClose = { closing = facility })
             }
         }
+    }
+    closing?.let { room ->
+        AlertDialog(
+            onDismissRequest = { closing = null },
+            title = { Text("Mark facility unavailable?") },
+            text = { Text("${room.name} will stop accepting new bookings. Existing bookings will be kept. You can reopen it in Edit.") },
+            confirmButton = { TextButton(onClick = { closing = null; onDeactivate(room.id) }) { Text("Close facility") } },
+            dismissButton = { TextButton(onClick = { closing = null }) { Text("Cancel") } }
+        )
     }
 }
 
 @Composable
-private fun FacilityFigmaCard(facility: AdminFacility, onEdit: () -> Unit) {
+private fun FacilityFigmaCard(facility: AdminFacility, onEdit: () -> Unit, onClose: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(
-                painter = painterResource(R.drawable.lecture_hall_preview),
-                contentDescription = "Lecture hall sample image from Figma",
-                modifier = Modifier.size(58.dp).clip(RoundedCornerShape(9.dp)),
-                contentScale = ContentScale.Crop
-            )
+            CampusVectorIcon(CampusIconType.BUILDING, AdminColors.Teal, Modifier.size(36.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(facility.name, fontSize = 13.sp, color = AdminColors.Text,
                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${facility.type} · ${facility.capacity} people", fontSize = 10.sp,
+                Text("${facilityTypeLabel(facility.type)} · ${facility.capacity} people", fontSize = 10.sp,
                     color = AdminColors.Muted, maxLines = 1)
+                if (facility.accessPolicy == AccessPolicy.TEACHER_ONLY) {
+                    Text("Teachers only", fontSize = 10.sp, color = AdminColors.Teal)
+                }
                 Text(facility.location, fontSize = 10.sp, color = AdminColors.Muted, maxLines = 1)
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -135,13 +140,14 @@ private fun FacilityFigmaCard(facility: AdminFacility, onEdit: () -> Unit) {
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(Modifier.size(29.dp).clip(CircleShape).clickable(onClick = onEdit),
+                    Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = "Edit facility", onClick = onEdit),
                         contentAlignment = Alignment.Center) {
                         CampusVectorIcon(CampusIconType.PENCIL, Color(0xFF66778B), Modifier.size(18.dp))
                     }
-                    // Delete appears in Figma but is intentionally disabled: no DELETE Facility API in proposal.
-                    Box(Modifier.size(29.dp), contentAlignment = Alignment.Center) {
-                        CampusVectorIcon(CampusIconType.TRASH, Color(0xFFCB5C65), Modifier.size(18.dp))
+                    if (active) {
+                        TextButton(onClick = onClose, contentPadding = PaddingValues(4.dp)) {
+                            Text("Close", color = AdminColors.Red, fontSize = 11.sp)
+                        }
                     }
                 }
             }

@@ -14,7 +14,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Figma admin-booking-detail: chi tiết yêu cầu, timeline, approve/decline demo. */
+/** Figma admin-booking-detail: chi tiết yêu cầu, timeline, duyệt và từ chối. */
 @Composable
 fun AdminBookingDetailScreen(
     booking: AdminBooking?,
@@ -35,7 +35,7 @@ fun AdminBookingDetailScreen(
                 Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp)) {
                     Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text(booking.requester, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = AdminColors.Text)
-                        Text(booking.email, color = AdminColors.Muted, fontSize = 11.sp)
+                        Text("Account #${booking.userId}", color = AdminColors.Muted, fontSize = 11.sp)
                         StatusPill(booking.status)
                         HorizontalDivider(color = AdminColors.Line)
                         LabelValue("Booking ID", booking.id)
@@ -55,37 +55,39 @@ fun AdminBookingDetailScreen(
                         Text("Approval Timeline", color = AdminColors.Text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CampusVectorIcon(CampusIconType.CALENDAR, AdminColors.Green, Modifier.size(18.dp))
-                            Text("Request submitted", color = AdminColors.Green, fontSize = 12.sp)
+                            Text("Submitted · ${booking.submitted}", color = AdminColors.Green, fontSize = 12.sp)
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CampusVectorIcon(CampusIconType.CLOCK, AdminColors.Amber, Modifier.size(18.dp))
-                            Text(when (booking.status) {
-                                BookingStatus.PENDING -> "Awaiting department administrator approval"
-                                BookingStatus.APPROVED -> "Approved (demo only)"
-                                BookingStatus.REJECTED -> "Rejected (demo only)"
-                                BookingStatus.CANCELLED -> "Cancelled (demo only)"
-                            }, color = AdminColors.Muted, fontSize = 11.sp)
+                        if (booking.status == BookingStatus.PENDING) {
+                            Text("Awaiting approval", color = AdminColors.Amber, fontSize = 12.sp)
                         }
-                        Text("Timeline is visual only. Backend review timestamps are not connected.",
-                            color = AdminColors.Muted, fontSize = 10.sp)
+                        booking.reviewed?.let {
+                            val decision = if (booking.status == BookingStatus.REJECTED) "Rejected" else "Approved"
+                            Text("$decision · $it", color = AdminColors.Text, fontSize = 12.sp)
+                        }
+                        booking.cancelled?.let {
+                            Text("Cancelled · $it", color = AdminColors.Muted, fontSize = 12.sp)
+                        }
+                        if (booking.roomUnavailable) {
+                            Text("Room currently unavailable", color = AdminColors.Red, fontSize = 12.sp)
+                        }
                     }
                 }
                 if (booking.status == BookingStatus.PENDING) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { showReject = true }, modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp)) { Text("Reject Booking", color = AdminColors.Red, fontSize = 11.sp) }
-                        FilledPrimaryButton("Approve Reservation", onClick = { showApprove = true }, modifier = Modifier.weight(1f))
+                        FilledPrimaryButton("Approve Reservation", onClick = { showApprove = true }, modifier = Modifier.weight(1f), enabled = !booking.roomUnavailable)
                     }
                 }
             }
         }
     }
-    if (showApprove && booking != null) {
+    if (showApprove && booking?.status == BookingStatus.PENDING && !booking.roomUnavailable) {
         AdminApproveDialog(bookingId = booking.id, onDismiss = { showApprove = false }, onConfirm = {
             onApprove(booking.id); showApprove = false
         })
     }
-    if (showReject && booking != null) {
+    if (showReject && booking?.status == BookingStatus.PENDING) {
         AdminRejectDialog(onDismiss = { showReject = false }, onConfirm = { reason ->
             onReject(booking.id, reason); showReject = false
         })

@@ -1,8 +1,6 @@
 package com.example.smart_campus.ui.admin
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -12,17 +10,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.smart_campus.ui.theme.screen_user.facilityTypeLabel
 
-/** Figma admin-facilities-add: mock UI, saves only into parent Compose state, no backend. */
+private val roomTypes = listOf("STUDY_ROOM", "AUDITORIUM", "LAB", "LECTURE_HALL", "MEETING_ROOM", "COMPUTER_LAB", "PHYSICS_LAB")
+    .associateBy(::facilityTypeLabel)
+
 @Composable
 fun AdminAddFacilityScreen(
     onBack: () -> Unit,
@@ -38,7 +36,7 @@ fun AdminAddFacilityScreen(
     var active by remember(initialFacility?.id) { mutableStateOf(initialFacility?.operationalStatus != FacilityStatus.UNAVAILABLE) }
     var unavailableReason by remember(initialFacility?.id) { mutableStateOf(initialFacility?.unavailableReason ?: "MAINTENANCE") }
     var unavailableNote by remember(initialFacility?.id) { mutableStateOf(initialFacility?.unavailableNote.orEmpty()) }
-    val selectedEquipment = remember(initialFacility?.id) { mutableStateListOf<String>() }
+    var policy by remember(initialFacility?.id) { mutableStateOf(initialFacility?.accessPolicy ?: AccessPolicy.ALL) }
     var showError by remember { mutableStateOf(false) }
     var showSaveConfirm by remember { mutableStateOf(false) }
     val capacityInt = capacity.toIntOrNull()
@@ -68,9 +66,9 @@ fun AdminAddFacilityScreen(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             FacilityFieldLabel("Category")
                             CompactDropdown(
-                                selected = type.ifBlank { "Select category" },
-                                options = listOf("Lecture Hall", "Study Room", "Meeting Room", "Computer Lab", "Physics Lab"),
-                                onSelect = { type = it }
+                                selected = facilityTypeLabel(type).ifBlank { "Select category" },
+                                options = roomTypes.keys.toList(),
+                                onSelect = { type = roomTypes.getValue(it) }
                             )
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -84,44 +82,12 @@ fun AdminAddFacilityScreen(
                     FacilityFieldLabel("Description")
                     CompactInput(description, { description = it }, "Enter facility details, hours, instructions...",
                         height = 72.dp, singleLine = false)
-                    FacilityFieldLabel("Equipment")
-                    // Only a Figma UI detail; equipment is not stored in the agreed 3-table proposal.
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        listOf("Projector", "Whiteboard", "AC", "Wi-Fi", "Podium").forEach { equipment ->
-                            val checked = equipment in selectedEquipment
-                            Surface(
-                                shape = RoundedCornerShape(5.dp),
-                                color = if (checked) Color(0xFFE4ECFF) else Color.White,
-                                border = androidx.compose.foundation.BorderStroke(1.dp, AdminColors.Blue),
-                                modifier = Modifier.clickable {
-                                    if (checked) selectedEquipment.remove(equipment) else selectedEquipment.add(equipment)
-                                }
-                            ) { Text(equipment, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                fontSize = 10.sp, color = AdminColors.Blue) }
-                        }
-                    }
-                    FacilityFieldLabel("Facility Image")
-                    Box(
-                        modifier = Modifier.fillMaxWidth().height(80.dp)
-                            .background(Color(0xFFF8FAFC), RoundedCornerShape(10.dp))
-                            .drawBehind {
-                                drawRoundRect(
-                                    color = Color(0xFFD7E0EC),
-                                    style = Stroke(
-                                        width = 1.dp.toPx(),
-                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(9f, 7f))
-                                    ),
-                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx())
-                                )
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            CampusVectorIcon(CampusIconType.CLOUD_UPLOAD, Color(0xFF94A4B4), Modifier.size(23.dp))
-                            Text("Upload image", fontSize = 11.sp, color = AdminColors.Muted)
-                        }
-                    }
+                    FacilityFieldLabel("Who can book")
+                    CompactDropdown(
+                        selected = if (policy == AccessPolicy.ALL) "Students and teachers" else "Teachers only",
+                        options = listOf("Students and teachers", "Teachers only"),
+                        onSelect = { policy = if (it == "Teachers only") AccessPolicy.TEACHER_ONLY else AccessPolicy.ALL }
+                    )
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween) {
                         FacilityFieldLabel("Status")
@@ -137,10 +103,8 @@ fun AdminAddFacilityScreen(
                         FacilityFieldLabel("Unavailable reason")
                         CompactDropdown(unavailableReason,
                             listOf("CLEANING", "MAINTENANCE", "OTHER"), { unavailableReason = it })
-                        if (unavailableReason == "OTHER") {
-                            FacilityFieldLabel("Reason note (required)")
-                            CompactInput(unavailableNote, { unavailableNote = it }, "Why is this facility unavailable?")
-                        }
+                        FacilityFieldLabel(if (unavailableReason == "OTHER") "Reason note (required)" else "Reason note")
+                        CompactInput(unavailableNote, { unavailableNote = it }, "Why is this facility unavailable?")
                     }
                     if (showError && !valid) Text("Please fill in required fields and a valid capacity.",
                         color = AdminColors.Red, fontSize = 11.sp)
@@ -170,16 +134,17 @@ fun AdminAddFacilityScreen(
         AdminSaveFacilityDialog(isEditing = initialFacility != null,
             onDismiss = { showSaveConfirm = false }, onConfirm = {
                 showSaveConfirm = false
-                onSave(AdminFacility(
-                                id = initialFacility?.id ?: 0,
-                                name = name.trim(), type = type.trim(), location = location.trim(),
-                                capacity = capacityInt ?: 0, description = description.trim(),
-                                accessPolicy = initialFacility?.accessPolicy ?: AccessPolicy.ALL,
-                                operationalStatus = if (active) FacilityStatus.ACTIVE else FacilityStatus.UNAVAILABLE,
-                                unavailableReason = if (active) null else unavailableReason,
-                                unavailableNote = if (!active && unavailableReason == "OTHER") unavailableNote.trim() else null
-                            )
-                        )
+                onSave(
+                    AdminFacility(
+                        id = initialFacility?.id.orEmpty(),
+                        name = name.trim(), type = type.trim(), location = location.trim(),
+                        capacity = capacityInt ?: 0, description = description.trim(),
+                        accessPolicy = policy,
+                        operationalStatus = if (active) FacilityStatus.ACTIVE else FacilityStatus.UNAVAILABLE,
+                        unavailableReason = if (active) null else unavailableReason,
+                        unavailableNote = if (active) null else unavailableNote.trim().ifBlank { null }
+                    )
+                )
             })
     }
 

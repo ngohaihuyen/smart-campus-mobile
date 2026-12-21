@@ -24,15 +24,19 @@ fun AdminHomeScreen(
     modifier: Modifier = Modifier
 ) {
     val pending = bookings.count { it.status == BookingStatus.PENDING }
+    val requesters = bookings.map { it.userId }.distinct().size
     LazyColumn(modifier.background(AdminColors.Background), verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(bottom = 20.dp)) {
-        item { AdminHeader("Dashboard", "Manage campus facilities at a glance") }
+        item {
+            AdminHeader("Dashboard", "Manage campus facilities at a glance",
+                pending = pending, onOpenQueue = onOpenBooking)
+        }
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 StatCard("%02d".format(facilitiesCount), "Facilities", CampusIconType.BUILDING, AdminColors.Blue, Modifier.weight(1f))
                 StatCard("%02d".format(bookings.size), "Bookings", CampusIconType.CALENDAR, AdminColors.Blue, Modifier.weight(1f))
                 StatCard("%02d".format(pending), "Pending", CampusIconType.CLOCK, AdminColors.Amber, Modifier.weight(1f))
-                StatCard("126", "Users*", CampusIconType.USERS, AdminColors.Green, Modifier.weight(1f))
+                StatCard(requesters.toString(), "Requesters", CampusIconType.USERS, AdminColors.Green, Modifier.weight(1f))
             }
         }
         item { Box(Modifier.padding(horizontal = 14.dp)) { SectionHeading("Management center") } }
@@ -44,7 +48,7 @@ fun AdminHomeScreen(
                         CampusVectorIcon(CampusIconType.CLOCK, AdminColors.Amber, Modifier.size(25.dp))
                         Spacer(Modifier.width(10.dp))
                         Column {
-                            Text("$pending bookings need approval", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = AdminColors.Text)
+                            Text(if (pending == 1) "1 booking needs approval" else "$pending bookings need approval", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = AdminColors.Text)
                             Text("Review requests before room use", fontSize = 10.sp, color = AdminColors.Muted)
                         }
                     }
@@ -53,12 +57,12 @@ fun AdminHomeScreen(
                 }
             }
         }
-        item { Box(Modifier.padding(horizontal = 14.dp)) { SectionHeading("Today's operations") } }
+        item { Box(Modifier.padding(horizontal = 14.dp)) { SectionHeading("Quick access") } }
         item { Box(Modifier.padding(horizontal = 14.dp)) {
-            AdminInfoTile("Facility directory", "View ${facilitiesCount} demo rooms", CampusIconType.BUILDING, "Manage", onOpenFacilities)
+            AdminInfoTile("Facility directory", "Manage $facilitiesCount facilities", CampusIconType.BUILDING, "Manage", onOpenFacilities)
         } }
         item { Box(Modifier.padding(horizontal = 14.dp)) {
-            AdminInfoTile("Booking calendar", "Check booking requests", CampusIconType.CALENDAR, "View", onOpenBooking)
+            AdminInfoTile("Booking requests", "Review pending reservations", CampusIconType.CALENDAR, "View", onOpenBooking)
         } }
         item { Box(Modifier.padding(horizontal = 14.dp)) {
             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(12.dp)) {
@@ -66,14 +70,12 @@ fun AdminHomeScreen(
                     CampusVectorIcon(CampusIconType.USERS, AdminColors.Blue, Modifier.size(23.dp))
                     Spacer(Modifier.width(14.dp))
                     Column {
-                        Text("User accounts", fontWeight = FontWeight.Bold, color = AdminColors.Text, fontSize = 12.sp)
-                        Text("Not implemented in this UI scope", color = AdminColors.Muted, fontSize = 10.sp)
+                        Text("Requesters", fontWeight = FontWeight.Bold, color = AdminColors.Text, fontSize = 12.sp)
+                        Text("$requesters unique accounts with bookings", color = AdminColors.Muted, fontSize = 10.sp)
                     }
                 }
             }
         } }
-        item { Text("*User count is a visual placeholder from the Figma layout.",
-            modifier = Modifier.padding(horizontal = 16.dp), color = AdminColors.Muted, fontSize = 10.sp) }
     }
 }
 

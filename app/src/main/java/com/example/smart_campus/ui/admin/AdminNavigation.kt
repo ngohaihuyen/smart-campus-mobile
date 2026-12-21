@@ -2,20 +2,27 @@ package com.example.smart_campus.ui.admin
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.example.smart_campus.ui.BookingHistoryScreen
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.example.smart_campus.data.repository.AdminRepository
 import com.example.smart_campus.model.User
+import com.example.smart_campus.model.dto.Facility
+import com.example.smart_campus.model.network.RetrofitClient
+import com.example.smart_campus.ui.BookingHistoryScreen
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-/**
- * CHI DIEU HUONG: file nay khong ve noi dung cua tung man hinh.
- * Moi Composable giao dien duoc dinh nghia trong file Admin*.kt tuong ung.
- * Nav hien thi duy nhat 1 screen tai 1 thoi diem qua when(page).
- * Danh sach booking va phong quan tri van dung du lieu mau.
- */
 enum class AdminTab { HOME, BOOKING, FACILITIES, PROFILE }
 private enum class AdminPage { HOME, BOOKING, FACILITIES, PROFILE, BOOKING_DETAIL, BOOKING_HISTORY, ADD_FACILITY }
 
@@ -35,20 +42,34 @@ fun AdminNavigation(
         })
     }
     var selectedBookingId by remember { mutableStateOf<String?>(null) }
-    var editingFacilityId by remember { mutableStateOf<Int?>(null) }
-    val bookings = remember { mutableStateListOf<AdminBooking>().apply { addAll(exampleBookings()) } }
-    val facilities = remember { mutableStateListOf<AdminFacility>().apply { addAll(exampleFacilities()) } }
-
-    fun approve(id: String) {
-        val i = bookings.indexOfFirst { it.id == id && it.status == BookingStatus.PENDING }
-        if (i >= 0) bookings[i] = bookings[i].copy(status = BookingStatus.APPROVED)
-    }
-    fun reject(id: String, reason: String) {
-        val i = bookings.indexOfFirst { it.id == id && it.status == BookingStatus.PENDING }
-        if (i >= 0 && reason.isNotBlank()) {
-            bookings[i] = bookings[i].copy(status = BookingStatus.REJECTED, rejectionReason = reason)
+    var editing by remember { mutableStateOf<Facility?>(null) }
+    val scope = rememberCoroutineScope()
+    val store = remember(user.id) { AdminStore(AdminRepository(RetrofitClient.apiService), scope) }
+    val feedback = remember { SnackbarHostState() }
+    fun confirm(message: String) {
+        scope.launch {
+            feedback.currentSnackbarData?.dismiss()
+            feedback.showSnackbar(message)
         }
     }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(store, lifecycle, page) {
+        if (page == AdminPage.PROFILE || page == AdminPage.ADD_FACILITY || page == AdminPage.BOOKING_HISTORY) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                store.refresh()
+                delay(60_000)
+            }
+        }
+    }
+
+    fun review(id: String, reason: String?) {
+        store.review(id, reason) {
+            page = AdminPage.BOOKING
+            confirm(if (reason == null) "Booking #$id approved" else "Booking #$id declined")
+        }
+    }
+
     val mainTab = when (page) {
         AdminPage.HOME -> AdminTab.HOME
         AdminPage.BOOKING, AdminPage.BOOKING_DETAIL, AdminPage.BOOKING_HISTORY -> AdminTab.BOOKING
@@ -60,7 +81,9 @@ fun AdminNavigation(
         page = if (page == AdminPage.ADD_FACILITY) AdminPage.FACILITIES else AdminPage.BOOKING
     }
     Scaffold(modifier = modifier, containerColor = AdminColors.Background,
+        snackbarHost = { SnackbarHost(feedback) },
         bottomBar = { AdminBottomBar(mainTab) { tab ->
+            if (tab == mainTab && !isDetail) store.refresh()
             page = when (tab) {
                 AdminTab.HOME -> AdminPage.HOME
                 AdminTab.BOOKING -> AdminPage.BOOKING
@@ -69,7 +92,28 @@ fun AdminNavigation(
             }
         } }
     ) { insets ->
-        Box(Modifier.fillMaxSize().padding(insets)) {
+        Column(Modifier.fillMaxSize().padding(insets)) {
+            val current = store.snapshot
+            if (page == AdminPage.PROFILE) {
+                AdminProfileScreen(user, onLogout)
+                return@Column
+            }
+            store.loadError?.let { error ->
+                Surface(color = MaterialTheme.colorScheme.errorContainer) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text(error)
+                        TextButton(onClick = store::refresh) { Text("Retry") }
+                    }
+                }
+            }
+            if (current == null) {
+                if (store.loadError == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+                return@Column
+            }
+            val bookings = current.bookings
+            val facilities = current.facilities
             when (page) {
                 AdminPage.HOME -> AdminHomeScreen(bookings, facilities.size,
                     onOpenBooking = { page = AdminPage.BOOKING },
@@ -77,8 +121,8 @@ fun AdminNavigation(
                 AdminPage.BOOKING -> AdminBookingScreen(
                     bookings = bookings,
                     onOpenDetail = { selectedBookingId = it; page = AdminPage.BOOKING_DETAIL },
-                    onApprove = { approve(it) },
-                    onReject = { id, reason -> reject(id, reason) },
+                    onApprove = { review(it, null) },
+                    onReject = ::review,
                     onOpenHistory = { page = AdminPage.BOOKING_HISTORY }
                 )
                 AdminPage.BOOKING_HISTORY -> BookingHistoryScreen(
@@ -87,33 +131,39 @@ fun AdminNavigation(
                 )
                 AdminPage.FACILITIES -> AdminFacilitiesScreen(
                     facilities = facilities,
-                    onAddFacility = { editingFacilityId = null; page = AdminPage.ADD_FACILITY },
-                    onEditFacility = { editingFacilityId = it.id; page = AdminPage.ADD_FACILITY }
+                    onAddFacility = { editing = null; page = AdminPage.ADD_FACILITY },
+                    onEditFacility = { row ->
+                        editing = current.data.facilities.first { it.facilityId == row.id }
+                        page = AdminPage.ADD_FACILITY
+                    },
+                    onDeactivate = { id -> store.deactivate(id) { confirm("Facility closed") } }
                 )
-                AdminPage.PROFILE -> AdminProfileScreen(user, onLogout)
+                AdminPage.PROFILE -> Unit
                 AdminPage.BOOKING_DETAIL -> AdminBookingDetailScreen(
                     booking = bookings.firstOrNull { it.id == selectedBookingId },
                     onBack = { page = AdminPage.BOOKING },
-                    onApprove = { approve(it); page = AdminPage.BOOKING },
-                    onReject = { id, reason -> reject(id, reason); page = AdminPage.BOOKING }
+                    onApprove = { review(it, null) },
+                    onReject = ::review
                 )
                 AdminPage.ADD_FACILITY -> AdminAddFacilityScreen(
                     onBack = { page = AdminPage.FACILITIES },
-                    initialFacility = facilities.firstOrNull { it.id == editingFacilityId },
+                    initialFacility = editing?.adminRow(),
                     onSave = { candidate ->
-                        val existingIndex = facilities.indexOfFirst { it.id == candidate.id && candidate.id != 0 }
-                        if (existingIndex >= 0) {
-                            facilities[existingIndex] = candidate
-                        } else {
-                            val newId = (facilities.maxOfOrNull { it.id } ?: 0) + 1
-                            facilities.add(candidate.copy(id = newId))
+                        store.save(editing, candidate) {
+                            confirm("Facility saved")
+                            editing = null
+                            page = AdminPage.FACILITIES
                         }
-                        editingFacilityId = null
-                        page = AdminPage.FACILITIES
                     }
                 )
             }
         }
     }
+    if (store.saving) {
+        Dialog(onDismissRequest = {}) { CircularProgressIndicator() }
+    } else {
+        store.notice?.let { (title, message) ->
+            AdminInfoDialog(title, message) { store.notice = null }
+        }
+    }
 }
-

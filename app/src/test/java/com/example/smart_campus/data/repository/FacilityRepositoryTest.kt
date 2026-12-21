@@ -2,7 +2,7 @@ package com.example.smart_campus.data.repository
 
 import com.example.smart_campus.model.dto.*
 import com.example.smart_campus.model.network.ApiService
-import com.google.gson.JsonObject
+import okhttp3.RequestBody
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -110,9 +110,8 @@ class FacilityRepositoryTest {
             Response<ApiResponse<PageResponse<Booking>>> = unused()
         override suspend fun reviewBookingStatus(bookingId: String, request: ReviewBookingRequest): Response<ApiResponse<Booking>> = unused()
         override suspend fun createFacility(request: CreateFacilityRequest): Response<ApiResponse<Facility>> = unused()
-        override suspend fun updateFacility(facilityId: String, request: UpdateFacilityRequest):
+        override suspend fun updateFacility(facilityId: String, request: RequestBody):
             Response<ApiResponse<FacilityMutationResponse>> = unused()
-        override suspend fun reopenFacility(facilityId: String, body: JsonObject): Response<ApiResponse<FacilityMutationResponse>> = unused()
         override suspend fun deactivateFacility(facilityId: String): Response<ApiResponse<FacilityMutationResponse>> = unused()
     }
 }

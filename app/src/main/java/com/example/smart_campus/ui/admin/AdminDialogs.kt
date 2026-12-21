@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 fun AdminApproveDialog(onDismiss: () -> Unit, onConfirm: () -> Unit, bookingId: String) {
     AlertDialog(onDismissRequest = onDismiss,
         title = { Text("Approve booking?") },
-        text = { Text("Confirm approval for booking $bookingId? This will change DEMO status only.") },
+        text = { Text("Confirm approval for booking $bookingId?") },
         confirmButton = { Button(onClick = onConfirm, colors = ButtonDefaults.buttonColors(containerColor = AdminColors.Blue)) { Text("Approve") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
         shape = RoundedCornerShape(18.dp))
@@ -25,11 +25,11 @@ fun AdminRejectDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     AlertDialog(onDismissRequest = onDismiss,
         title = { Text("Decline booking") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("A rejection reason is required.")
+            Text("Enter a reason for the requester (1–500 characters).")
             OutlinedTextField(value = reason, onValueChange = { reason = it },
                 label = { Text("Reason for rejection") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
         } },
-        confirmButton = { Button(enabled = reason.trim().isNotEmpty(), onClick = { onConfirm(reason.trim()) },
+        confirmButton = { Button(enabled = reason.trim().length in 1..500, onClick = { onConfirm(reason.trim()) },
             colors = ButtonDefaults.buttonColors(containerColor = AdminColors.Red)) { Text("Decline") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
         shape = RoundedCornerShape(18.dp))
@@ -39,7 +39,7 @@ fun AdminRejectDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
 fun AdminSaveFacilityDialog(isEditing: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(onDismissRequest = onDismiss,
         title = { Text(if (isEditing) "Save changes?" else "Add new facility?") },
-        text = { Text("Confirm saving this facility in the demo list? No backend request will be sent.") },
+        text = { Text("Save this facility for all users? Existing bookings will be kept.") },
         confirmButton = { Button(onClick = onConfirm, colors = ButtonDefaults.buttonColors(containerColor = AdminColors.Blue)) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
