@@ -73,8 +73,8 @@ fun UserProfileScreen(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("1. Reservations must be made at least 2 hours in advance.", color = TextMuted, fontSize = 12.sp)
-                    Text("2. Cancel at least 1 hour prior if your schedule changes.", color = TextMuted, fontSize = 12.sp)
+                    Text("1. Choose a future time within campus hours. Requests need admin approval.", color = TextMuted, fontSize = 12.sp)
+                    Text("2. You can cancel pending requests and approved bookings that have not started.", color = TextMuted, fontSize = 12.sp)
                     Text("3. Keep classrooms and laboratories clean after use.", color = TextMuted, fontSize = 12.sp)
                 }
             },

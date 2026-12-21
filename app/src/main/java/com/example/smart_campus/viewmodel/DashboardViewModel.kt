@@ -131,7 +131,7 @@ internal fun dashboardFor(
     }
     return DashboardUiState(
         bookings = summary,
-        // Same definition as the Facilities tab's default Available Today filter.
+        // Same definition as the Facilities tab's default Active only filter.
         availableSpaces = rooms?.values?.count { it.operationalStatus == "ACTIVE" },
         loading = false,
     )

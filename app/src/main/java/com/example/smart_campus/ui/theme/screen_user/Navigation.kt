@@ -17,10 +17,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.example.smart_campus.data.local.SessionState
 import com.example.smart_campus.model.Role
 import com.example.smart_campus.model.User
@@ -31,6 +33,7 @@ import com.example.smart_campus.notifications.rememberBookingNotifications
 import com.example.smart_campus.ui.BookingHistoryScreen
 import com.example.smart_campus.ui.admin.AdminNavigation
 import com.example.smart_campus.ui.theme.*
+import com.example.smart_campus.viewmodel.AvailabilityUiState
 import com.example.smart_campus.viewmodel.BookingResult
 import com.example.smart_campus.viewmodel.DashboardViewModel
 import com.example.smart_campus.viewmodel.FacilitiesViewModel
@@ -39,6 +42,7 @@ import com.example.smart_campus.viewmodel.FreeRoomsViewModel
 import com.example.smart_campus.viewmodel.LoginUiState
 import com.example.smart_campus.viewmodel.LoginViewModel
 import com.example.smart_campus.viewmodel.MyBookingsViewModel
+import com.example.smart_campus.viewmodel.RoomSearch
 import kotlinx.coroutines.delay
 
 // Định nghĩa danh sách đường dẫn (Routes) của ứng dụng
@@ -52,7 +56,15 @@ sealed class AppRoute(val route: String) {
     data object BookingHistory : AppRoute("user_booking_history")
     data object Profile : AppRoute("tab_profile")
     // tab màn chi tiết phòng
-    data object FacilityDetails : AppRoute("facility_details")
+    data object FacilityDetails : AppRoute("facility_details/{id}?day={day}&start={start}") {
+        fun path(id: String, search: RoomSearch?) = buildString {
+            append("facility_details/$id")
+            if (search != null) {
+                append("?day=${search.epochDay}")
+                search.startMinute?.let { append("&start=$it") }
+            }
+        }
+    }
 }
 
 @Composable
@@ -132,7 +144,6 @@ private fun UserNavigation(
 ) {
     val notifications = rememberBookingNotifications(user.id)
     val rootNavController = rememberNavController()
-    var selectedFacility by remember { mutableStateOf<UserFacilityUiModel?>(null) }
     var targetTabRoute by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(linkedBooking) {
@@ -154,37 +165,40 @@ private fun UserNavigation(
                 onBookingChanged = notifications::onBookingChanged,
                 onTargetTabConsumed = { targetTabRoute = null },
                 onLogout = onLogout,
-                onOpenFacilityDetails = { facility ->
-                    selectedFacility = facility
-                    rootNavController.navigate(AppRoute.FacilityDetails.route)
+                onOpenFacilityDetails = { facility, search ->
+                    rootNavController.navigate(AppRoute.FacilityDetails.path(facility.id, search))
                 }
             )
         }
 
         // 3. Màn hình Chi tiết phòng & Đặt lịch: FacilityDetailsViewModel -> BookingRepository (B01, B02)
-        composable(AppRoute.FacilityDetails.route) {
-            val facility = selectedFacility
-            if (facility == null) {
-                // The activity was recreated without the selected room. Avoid preview data.
-                LaunchedEffect(Unit) { rootNavController.popBackStack() }
-            } else {
-                FacilityDetailsRoute(
-                    onBookingChanged = notifications::onBookingChanged,
-                    userName = user.fullName,
-                    facility = facility,
-                    onBackClick = { rootNavController.popBackStack() },
-                    // Bấm pill user -> đóng màn Details và mở thẳng tab Profile
-                    onProfileClick = {
-                        targetTabRoute = AppRoute.Profile.route
-                        rootNavController.popBackStack()
-                    },
-                    // Đặt xong -> mở tab My Bookings để thấy lịch vừa tạo (PENDING)
-                    onBooked = {
-                        targetTabRoute = AppRoute.Bookings.route
-                        rootNavController.popBackStack()
-                    }
-                )
+        composable(
+            route = AppRoute.FacilityDetails.route,
+            arguments = listOf(
+                navArgument("id") { type = NavType.StringType },
+                navArgument("day") { type = NavType.StringType; nullable = true },
+                navArgument("start") { type = NavType.StringType; nullable = true }
+            )
+        ) { entry ->
+            val args = requireNotNull(entry.arguments)
+            val search = args.getString("day")?.toLongOrNull()?.let { day ->
+                RoomSearch(day, args.getString("start")?.toIntOrNull())
             }
+            FacilityDetailsRoute(
+                onBookingChanged = notifications::onBookingChanged,
+                userName = user.fullName,
+                facilityId = requireNotNull(args.getString("id")),
+                search = search,
+                onBackClick = { rootNavController.popBackStack() },
+                onProfileClick = {
+                    targetTabRoute = AppRoute.Profile.route
+                    rootNavController.popBackStack()
+                },
+                onBooked = {
+                    targetTabRoute = AppRoute.Bookings.route
+                    rootNavController.popBackStack()
+                }
+            )
         }
     }
 }
@@ -194,16 +208,18 @@ private fun UserNavigation(
 private fun FacilityDetailsRoute(
     onBookingChanged: (Booking) -> Unit,
     userName: String,
-    facility: UserFacilityUiModel,
+    facilityId: String,
+    search: RoomSearch?,
     onBackClick: () -> Unit,
     onProfileClick: () -> Unit,
     onBooked: () -> Unit
 ) {
     val context = LocalContext.current
     val detailsViewModel: FacilityDetailsViewModel = viewModel(
-        key = "facility_details_${facility.id}",
-        factory = FacilityDetailsViewModel.factory(facility.id, onBookingChanged)
+        key = "facility_details_$facilityId",
+        factory = FacilityDetailsViewModel.factory(facilityId, onBookingChanged, search)
     )
+    RefreshWhileVisible(detailsViewModel::refresh)
     val selectedDay by detailsViewModel.selectedDay.collectAsStateWithLifecycle()
     val availability by detailsViewModel.availability.collectAsStateWithLifecycle()
     val selection by detailsViewModel.selection.collectAsStateWithLifecycle()
@@ -225,6 +241,22 @@ private fun FacilityDetailsRoute(
         }
     }
 
+    val facility = detailsViewModel.facility.collectAsStateWithLifecycle().value
+    if (facility == null) {
+        Column(
+            Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            val error = availability as? AvailabilityUiState.Error
+            if (error == null) CircularProgressIndicator() else {
+                Text(error.message)
+                TextButton(onClick = detailsViewModel::refresh) { Text("Try again") }
+            }
+            TextButton(onClick = onBackClick) { Text("Back") }
+        }
+        return
+    }
     FacilityDetailsScreen(
         facility = facility,
         userName = userName,
@@ -238,7 +270,7 @@ private fun FacilityDetailsRoute(
         onSelectDay = detailsViewModel::selectDay,
         onSelectStart = detailsViewModel::selectStart,
         onSelectEnd = detailsViewModel::selectEnd,
-        onRetry = detailsViewModel::loadAvailability,
+        onRetry = detailsViewModel::refresh,
         onConfirmBookingClick = { reason -> detailsViewModel.book(reason) }
     )
 }
@@ -252,7 +284,7 @@ private fun UserMainScreen(
     targetTabRoute: String? = null,
     onTargetTabConsumed: () -> Unit = {},
     onLogout: () -> Unit,
-    onOpenFacilityDetails: (UserFacilityUiModel) -> Unit
+    onOpenFacilityDetails: (UserFacilityUiModel, RoomSearch?) -> Unit
 ) {
     val tabNavController = rememberNavController()
     val navBackStackEntry by tabNavController.currentBackStackEntryAsState()
@@ -345,7 +377,7 @@ private fun UserMainScreen(
                     onBookingItemClick = { booking ->
                         val room = booking.facility
                         if (room != null) {
-                            onOpenFacilityDetails(room)
+                            onOpenFacilityDetails(room, null)
                         } else {
                             Toast.makeText(context, "Room details unavailable. Refreshing…", Toast.LENGTH_SHORT).show()
                             dashboard.refresh()
@@ -360,7 +392,7 @@ private fun UserMainScreen(
                 val facilitiesState by facilitiesViewModel.uiState.collectAsStateWithLifecycle()
                 // Lọc phòng còn trống theo ngày + giờ: B01 availability cho từng phòng
                 val freeRoomsViewModel: FreeRoomsViewModel = viewModel(factory = FreeRoomsViewModel.Factory)
-                val freeRoomsState by freeRoomsViewModel.state.collectAsStateWithLifecycle()
+                RefreshWhileVisible(facilitiesViewModel::load)
                 UserFacilitiesScreen(
                     userName = user.fullName,
                     bottomPadding = innerPadding.calculateBottomPadding(),
@@ -369,9 +401,7 @@ private fun UserMainScreen(
                     onBackClick = { switchToTab(AppRoute.Home.route) },
                     onProfileClick = { switchToTab(AppRoute.Profile.route) },
                     onViewDetailsClick = onOpenFacilityDetails,
-                    freeRoomsState = freeRoomsState,
-                    onCheckFreeRooms = freeRoomsViewModel::check,
-                    onClearFreeRooms = freeRoomsViewModel::clear
+                    onCheckFreeRooms = freeRoomsViewModel::check
                 )
             }
 
@@ -395,15 +425,7 @@ private fun UserMainScreen(
                 val message by myBookingsViewModel.message.collectAsStateWithLifecycle()
 
                 // Mỗi lần mở tab: tải lại (có thể vừa đặt phòng / Admin vừa duyệt)
-                val lifecycle = LocalLifecycleOwner.current.lifecycle
-                LaunchedEffect(myBookingsViewModel, lifecycle) {
-                    lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                        while (true) {
-                            myBookingsViewModel.load()
-                            delay(60_000L)
-                        }
-                    }
-                }
+                RefreshWhileVisible(myBookingsViewModel::load)
                 LaunchedEffect(message) {
                     message?.let {
                         Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
@@ -417,7 +439,7 @@ private fun UserMainScreen(
                     onBackClick = { switchToTab(AppRoute.Home.route) },
                     onProfileClick = { switchToTab(AppRoute.Profile.route) },
                     onBrowseFacilitiesClick = { switchToTab(AppRoute.Facilities.route) },
-                    onOpenFacility = onOpenFacilityDetails,
+                    onOpenFacility = { onOpenFacilityDetails(it, null) },
                     onHistory = ::openBookingHistory,
                     requestedFilter = requestedFilter,
                     linkedBooking = linkedBooking,
@@ -460,5 +482,19 @@ private fun TabPlaceholderScreen(title: String) {
             fontWeight = FontWeight.Bold,
             color = TextNavyDark
         )
+    }
+}
+
+@Composable
+private fun RefreshWhileVisible(refresh: () -> Unit) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val latest by rememberUpdatedState(refresh)
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                latest()
+                delay(60_000L)
+            }
+        }
     }
 }

@@ -209,7 +209,7 @@ fun UserDashboardScreen(
                             iconTint = Color(0xFF15803D),
                             iconBg = Color(0xFFDCFCE7),
                             value = spaces?.toString() ?: "—",
-                            label = "Available Spaces"
+                            label = "Active Spaces"
                         )
                     }
                 }
@@ -390,9 +390,9 @@ private fun QuickActionBookingCard(spaces: Int?, onBookClick: () -> Unit) {
                 Text(
                     text = when (spaces) {
                         null -> "Browse rooms & labs"
-                        0 -> "No rooms or labs available today"
-                        1 -> "Browse 1 space available today"
-                        else -> "Browse $spaces rooms & labs available today"
+                        0 -> "No active facilities"
+                        1 -> "Browse 1 active facility"
+                        else -> "Browse $spaces active facilities"
                     },
                     color = TextMuted,
                     fontSize = 12.sp

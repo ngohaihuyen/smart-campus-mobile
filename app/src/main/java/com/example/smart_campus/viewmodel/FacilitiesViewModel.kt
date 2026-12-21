@@ -34,14 +34,10 @@ class FacilitiesViewModel(
 
     private var loadJob: Job? = null
 
-    init {
-        load()
-    }
-
     fun load() {
-        loadJob?.cancel()
+        if (loadJob?.isActive == true) return
         loadJob = viewModelScope.launch {
-            _uiState.value = FacilitiesUiState.Loading
+            if (_uiState.value !is FacilitiesUiState.Success) _uiState.value = FacilitiesUiState.Loading
             _uiState.value = repository.getAllFacilities().fold(
                 onSuccess = { list -> FacilitiesUiState.Success(list.map { it.toUiModel() }) },
                 onFailure = { e -> FacilitiesUiState.Error(e.message ?: "Không tải được danh sách phòng") },

@@ -1,6 +1,8 @@
 package com.example.smart_campus.ui.admin
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,7 +82,7 @@ fun AdminNavigation(
     BackHandler(enabled = isDetail) {
         page = if (page == AdminPage.ADD_FACILITY) AdminPage.FACILITIES else AdminPage.BOOKING
     }
-    Scaffold(modifier = modifier, containerColor = AdminColors.Background,
+    Scaffold(modifier = modifier.background(AdminColors.Teal).statusBarsPadding(), containerColor = AdminColors.Background,
         snackbarHost = { SnackbarHost(feedback) },
         bottomBar = { AdminBottomBar(mainTab) { tab ->
             if (tab == mainTab && !isDetail) store.refresh()

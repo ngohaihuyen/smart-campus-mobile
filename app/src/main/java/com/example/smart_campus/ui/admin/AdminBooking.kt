@@ -67,9 +67,10 @@ fun AdminBookingScreen(
         }
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                CounterCard(bookings.count { it.status == BookingStatus.PENDING }, "Awaiting review", AdminColors.Amber, Modifier.weight(1f))
+                CounterCard(bookings.count { it.status == BookingStatus.PENDING }, "Pending", AdminColors.Amber, Modifier.weight(1f))
                 CounterCard(bookings.count { it.status == BookingStatus.APPROVED }, "Approved", AdminColors.Green, Modifier.weight(1f))
                 CounterCard(bookings.count { it.status == BookingStatus.REJECTED }, "Rejected", AdminColors.Red, Modifier.weight(1f))
+                CounterCard(bookings.count { it.status == BookingStatus.CANCELLED }, "Cancelled", AdminColors.Muted, Modifier.weight(1f))
             }
         }
         item { Box(Modifier.padding(horizontal = 14.dp)) { SectionHeading("Approval queue") } }
@@ -95,7 +96,7 @@ fun AdminBookingScreen(
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(if (filter == BookingFilter.PENDING) "Needs your decision" else "Bookings", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = AdminColors.Text)
-                Text("${visible.size} requests", fontSize = 10.sp, color = AdminColors.Muted)
+                Text(if (visible.size == 1) "1 request" else "${visible.size} requests", fontSize = 10.sp, color = AdminColors.Muted)
             }
         }
         if (visible.isEmpty()) item {
@@ -123,7 +124,7 @@ fun AdminBookingScreen(
 @Composable
 internal fun CounterCard(count: Int, title: String, accent: Color, modifier: Modifier = Modifier) {
     Card(modifier, colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(10.dp)) {
-        Column(Modifier.padding(10.dp)) {
+        Column(Modifier.padding(horizontal = 7.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(3.dp).height(19.dp).background(accent, CircleShape))
                 Spacer(Modifier.width(6.dp))
@@ -142,7 +143,7 @@ internal fun AdminBookingCard(
         shape = RoundedCornerShape(13.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(booking.id, fontSize = 10.sp, color = AdminColors.Blue, fontWeight = FontWeight.SemiBold)
+                Text("Booking #${booking.id}", fontSize = 10.sp, color = AdminColors.Blue, fontWeight = FontWeight.SemiBold)
                 StatusPill(booking.status)
             }
             Text(booking.requester, color = AdminColors.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)

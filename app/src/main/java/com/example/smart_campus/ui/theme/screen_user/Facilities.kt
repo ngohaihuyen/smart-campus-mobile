@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,9 +34,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.smart_campus.ui.theme.*
 import com.example.smart_campus.viewmodel.FacilitiesUiState
 import com.example.smart_campus.viewmodel.FreeRoomsState
+import com.example.smart_campus.viewmodel.RoomSearch
+import kotlinx.coroutines.delay
 
 data class UserFacilityUiModel(
     val id: String,
@@ -93,52 +99,72 @@ fun UserFacilitiesScreen(
     onRetry: () -> Unit = {},
     onBackClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
-    onViewDetailsClick: (UserFacilityUiModel) -> Unit = {},
-    // Lọc phòng còn trống theo ngày + giờ (FreeRoomsViewModel)
-    freeRoomsState: FreeRoomsState = FreeRoomsState.Off,
-    onCheckFreeRooms: (facilityIds: List<String>, epochDay: Long, startMinute: Int, endMinute: Int) -> Unit = { _, _, _, _ -> },
-    onClearFreeRooms: () -> Unit = {},
+    onViewDetailsClick: (UserFacilityUiModel, RoomSearch?) -> Unit = { _, _ -> },
+    onCheckFreeRooms: suspend (List<String>, RoomSearch) -> FreeRoomsState = { _, _ -> FreeRoomsState.Ready(emptySet()) },
 ) {
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf(ALL_CATEGORIES) }
-    var selectedCapacity by remember { mutableStateOf(ANY_CAPACITY) }
-    var availableTodayOnly by remember { mutableStateOf(true) }
-    var appliedQuery by remember { mutableStateOf("") }
-    var sort by remember { mutableStateOf(FacilitySort.NAME) }
-    var selectedLocation by remember { mutableStateOf(ALL_LOCATIONS) }
-    var selectedDay by remember { mutableStateOf<Long?>(null) }        // null = Any Date
-    var selectedStartMinute by remember { mutableStateOf<Int?>(null) } // null = Any Time; khung 1 tiếng
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedCategory by rememberSaveable { mutableStateOf(ALL_CATEGORIES) }
+    var selectedCapacity by rememberSaveable { mutableStateOf(ANY_CAPACITY) }
+    var activeOnly by rememberSaveable { mutableStateOf(true) }
+    var appliedQuery by rememberSaveable { mutableStateOf("") }
+    var sort by rememberSaveable { mutableStateOf(FacilitySort.NAME) }
+    var selectedLocation by rememberSaveable { mutableStateOf(ALL_LOCATIONS) }
+    var selectedDay by rememberSaveable { mutableStateOf<Long?>(null) }        // null = Any Date
+    var selectedStartMinute by rememberSaveable { mutableStateOf<Int?>(null) } // null = Any Time; khung 1 tiếng
     var sortExpanded by remember { mutableStateOf(false) }
 
     // Danh sách phòng thật từ GET /api/facilities
     val allFacilities = (uiState as? FacilitiesUiState.Success)?.facilities.orEmpty()
     val categories = remember(allFacilities) { categoryOptions(allFacilities) }
     val locations = remember(allFacilities) { locationOptions(allFacilities) }
-    val today = remember { campusDay(System.currentTimeMillis()) }
+    LaunchedEffect(categories, locations, uiState) {
+        if (uiState is FacilitiesUiState.Success) {
+            if (selectedCategory !in categories) selectedCategory = ALL_CATEGORIES
+            if (selectedLocation !in locations) selectedLocation = ALL_LOCATIONS
+        }
+    }
+    var today by remember { mutableLongStateOf(campusDay(System.currentTimeMillis())) }
     val dayChoices = remember(today) { (0 until BOOKING_DAYS_AHEAD).map { today + it } }
     val hourChoices = remember { (DEFAULT_OPENING_MINUTES until DEFAULT_CLOSING_MINUTES step 60).toList() }
     val capacityOptions = remember { listOf(ANY_CAPACITY, LARGE_CAPACITY) }
     val sortOptions = remember { listOf(FacilitySort.NAME, FacilitySort.CAPACITY) }
 
-    // Chọn đủ ngày + giờ -> hỏi backend phòng nào còn trống; bỏ chọn -> thôi lọc
-    LaunchedEffect(selectedDay, selectedStartMinute, allFacilities) {
-        val day = selectedDay
-        val start = selectedStartMinute
-        if (day != null && start != null && allFacilities.isNotEmpty()) {
-            val activeIds = allFacilities.filter { it.isAvailableToday }.map { it.id }
-            onCheckFreeRooms(activeIds, day, start, start + 60)
-        } else {
-            onClearFreeRooms()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                today = campusDay(System.currentTimeMillis())
+                if (selectedDay?.let { it !in today until (today + BOOKING_DAYS_AHEAD) } == true) {
+                    selectedDay = null
+                    selectedStartMinute = null
+                }
+                delay(60_000L)
+            }
         }
     }
-    val timeFilterOn = selectedDay != null && selectedStartMinute != null
-    val freeIds = if (timeFilterOn) (freeRoomsState as? FreeRoomsState.Ready)?.freeFacilityIds else null
+    val search = selectedDay?.let { RoomSearch(it, selectedStartMinute) }
+    val activeIds = remember(allFacilities) { allFacilities.filter { it.isAvailableToday }.map { it.id } }
+    var retry by remember { mutableIntStateOf(0) }
+    // Keep results tied to this exact date, time and set of active rooms.
+    var result by remember(search, activeIds, retry) { mutableStateOf<FreeRoomsState>(FreeRoomsState.Checking) }
+    LaunchedEffect(lifecycle, search, activeIds, retry) {
+        if (search == null) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            result = FreeRoomsState.Checking
+            while (true) {
+                result = onCheckFreeRooms(activeIds, search)
+                delay(60_000L)
+            }
+        }
+    }
+    val freeRoomsState = result.takeIf { search != null }
+    val freeIds = if (search == null) null else (freeRoomsState as? FreeRoomsState.Ready)?.freeFacilityIds.orEmpty()
 
     val filteredFacilities = remember(
-        allFacilities, appliedQuery, selectedCategory, selectedCapacity, availableTodayOnly, sort, selectedLocation, freeIds
+        allFacilities, appliedQuery, selectedCategory, selectedCapacity, activeOnly, sort, selectedLocation, freeIds
     ) {
         filterFacilities(
-            allFacilities, appliedQuery, selectedCategory, selectedCapacity, availableTodayOnly, sort,
+            allFacilities, appliedQuery, selectedCategory, selectedCapacity, activeOnly, sort,
             location = selectedLocation,
             freeIds = freeIds,
         )
@@ -252,7 +278,7 @@ fun UserFacilitiesScreen(
                             modifier = Modifier.fillMaxWidth(),
                             placeholder = {
                                 Text(
-                                    text = "Search name, location, equipment...",
+                                    text = "Search name, location, category...",
                                     color = TextMuted,
                                     fontSize = 12.sp,
                                     maxLines = 1,
@@ -294,9 +320,9 @@ fun UserFacilitiesScreen(
                                 onOptionSelected = { selectedCapacity = it }
                             )
                             AvailabilityToggleChip(
-                                checked = availableTodayOnly,
+                                checked = activeOnly,
                                 modifier = Modifier.weight(1.1f),
-                                onToggle = { availableTodayOnly = !availableTodayOnly }
+                                onToggle = { activeOnly = !activeOnly }
                             )
                         }
 
@@ -324,20 +350,23 @@ fun UserFacilitiesScreen(
                                 onSelect = { index -> selectedStartMinute = if (index == 0) null else hourChoices[index - 1] }
                             )
                         }
-                        if (timeFilterOn && freeRoomsState is FreeRoomsState.Error) {
+                        if (freeRoomsState is FreeRoomsState.Error) {
                             Text(
                                 text = freeRoomsState.message,
                                 color = Color(0xFFD92D20),
                                 fontSize = 11.sp
                             )
-                        } else if (selectedDay != null && selectedStartMinute == null) {
-                            Text(text = "Chọn thêm giờ để ẩn các phòng đã có người đặt", color = TextMuted, fontSize = 11.sp)
+                        } else if (freeRoomsState is FreeRoomsState.Ready && freeRoomsState.failedCount > 0) {
+                            Text("Could not check ${freeRoomsState.failedCount} facilities. Apply filters to retry.", color = TextMuted, fontSize = 11.sp)
                         } else if (selectedDay == null && selectedStartMinute != null) {
                             Text(text = "Chọn thêm ngày để ẩn các phòng đã có người đặt", color = TextMuted, fontSize = 11.sp)
                         }
 
                         Button(
-                            onClick = { appliedQuery = searchQuery.trim() },
+                            onClick = {
+                                appliedQuery = searchQuery.trim()
+                                if (search != null) retry++
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(42.dp),
@@ -369,9 +398,9 @@ fun UserFacilitiesScreen(
                             is FacilitiesUiState.Loading -> "Loading facilities..."
                             is FacilitiesUiState.Error -> "Could not load facilities"
                             is FacilitiesUiState.Success -> when {
-                                timeFilterOn && freeRoomsState is FreeRoomsState.Checking -> "Checking free rooms..."
-                                timeFilterOn && freeIds != null ->
-                                    "${filteredFacilities.size} free at ${hourRangeLabel(selectedStartMinute ?: 0)}, ${dateChipLabel(selectedDay ?: today, today)}"
+                                freeRoomsState is FreeRoomsState.Checking -> "Checking free rooms..."
+                                freeRoomsState is FreeRoomsState.Error -> "Availability unknown"
+                                search != null -> "${filteredFacilities.size} bookable · ${dateChipLabel(search.epochDay, today)}"
                                 else -> "${filteredFacilities.size} facilities found"
                             }
                         },
@@ -469,7 +498,13 @@ fun UserFacilitiesScreen(
                     }
                 }
 
-                is FacilitiesUiState.Success -> if (filteredFacilities.isEmpty()) {
+                is FacilitiesUiState.Success -> if (freeRoomsState is FreeRoomsState.Checking) {
+                    FacilitiesMessage(modifier = Modifier.weight(1f)) { CircularProgressIndicator(color = TealAccent) }
+                } else if (freeRoomsState is FreeRoomsState.Error) {
+                    FacilitiesMessage(modifier = Modifier.weight(1f)) {
+                        TextButton(onClick = { retry++ }) { Text("Try again") }
+                    }
+                } else if (filteredFacilities.isEmpty()) {
                     FacilitiesMessage(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (allFacilities.isEmpty()) "No facilities yet" else "No facilities match your filters",
@@ -493,7 +528,7 @@ fun UserFacilitiesScreen(
                             UserFacilityCard(
                                 facility = facility,
                                 modifier = Modifier.padding(horizontal = 20.dp),
-                                onViewDetailsClick = { onViewDetailsClick(facility) }
+                                onViewDetailsClick = { onViewDetailsClick(facility, search) }
                             )
                         }
                     }
@@ -643,7 +678,7 @@ private fun AvailabilityToggleChip(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "Available Today",
+            text = "Active only",
             color = textColor,
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,

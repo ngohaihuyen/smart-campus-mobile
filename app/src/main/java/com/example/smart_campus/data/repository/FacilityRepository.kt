@@ -13,9 +13,9 @@ import java.io.IOException
 class ApiException(val httpCode: Int?, val code: String?, message: String) : Exception(message)
 
 /**
- * Lấy danh sách phòng từ backend: F01 GET /api/facilities (docs/REST_API.md).
+ * Lấy danh sách phòng từ backend: F01 danh sách, F02 chi tiết theo ID (docs/REST_API.md).
  * Backend trả tối đa 100 phòng mỗi trang, nên hàm này đi hết các trang rồi gộp lại.
- * Tìm kiếm / lọc sức chứa / "Available Today" được làm trên app (API giữ nguyên như hợp đồng).
+ * Tìm kiếm / lọc sức chứa / trạng thái hoạt động được làm trên app (API giữ nguyên như hợp đồng).
  */
 class FacilityRepository(private val api: ApiService) {
 
@@ -40,9 +40,25 @@ class FacilityRepository(private val api: ApiService) {
         return Result.success(all)
     }
 
-    private fun toApiException(response: Response<ApiResponse<PageResponse<Facility>>>): ApiException {
+    suspend fun getFacility(id: String): Result<Facility> = try {
+        val response = api.getFacilityDetail(id)
+        val body = response.body()
+        val room = body?.data
+        if (response.isSuccessful && body?.success == true && room?.facilityId == id) {
+            Result.success(room)
+        } else {
+            Result.failure(toApiException(response))
+        }
+    } catch (e: IOException) {
+        Result.failure(ApiException(null, null, CONNECTION_ERROR))
+    } catch (e: JsonParseException) {
+        Result.failure(ApiException(null, null, "Invalid facility details"))
+    }
+
+    private fun <T> toApiException(response: Response<ApiResponse<T>>): ApiException {
         // HTTP lỗi: body nằm trong errorBody(), dạng { success:false, message, error:{code} }
-        val error = if (response.isSuccessful) response.body() else RetrofitClient.parseError(response)
+        if (response.isSuccessful) return ApiException(response.code(), null, "Invalid facility response")
+        val error = RetrofitClient.parseError(response)
         val message = error?.message?.takeIf { it.isNotBlank() } ?: "Lỗi máy chủ (HTTP ${response.code()})"
         return ApiException(response.code(), error?.error?.code, message)
     }

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Apartment
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +38,7 @@ import com.example.smart_campus.ui.theme.*
 import com.example.smart_campus.viewmodel.AvailabilityUiState
 import com.example.smart_campus.viewmodel.DayAvailability
 import com.example.smart_campus.viewmodel.TimeSelection
+import com.example.smart_campus.viewmodel.firstSelection
 
 // Trạng thái các khung giờ trong ngày trên Availability Timeline
 enum class TimelineSlotStatus(val color: Color, val label: String) {
@@ -60,7 +62,7 @@ private data class TimeOption(val minute: Int, val enabled: Boolean, val note: S
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FacilityDetailsScreen(
-    facility: UserFacilityUiModel? = null,
+    facility: UserFacilityUiModel,
     userName: String,
     // Dữ liệu đặt phòng từ FacilityDetailsViewModel (B01 availability)
     dayOptions: List<Long> = upcomingDays(System.currentTimeMillis()),
@@ -76,20 +78,13 @@ fun FacilityDetailsScreen(
     onRetry: () -> Unit = {},
     onConfirmBookingClick: (reason: String) -> Unit = {}
 ) {
-    val facilityName = facility?.name ?: "Lecture Hall A21"
-    val facilityLocation = facility?.location ?: "Building A21, Floor 8"
-    val facilityCapacity = facility?.capacity ?: 300
-    val facilityType = facility?.category ?: "Lecture Hall"
-    val facilityDescription = facility?.description
-        ?: "Lecture Hall A21 is one of the premier spaces, optimized for large lectures, keynotes, and hybrid classes"
-
-    // State cho 3 tab thông tin
-    val tabs = listOf("Description", "Equipment", "Rules")
+    val facilityName = facility.name
+    val facilityLocation = facility.location
+    val facilityCapacity = facility.capacity
+    val facilityType = facility.category
+    val facilityDescription = facility.description.ifBlank { "No description provided." }
+    val tabs = listOf("Description", "Access", "Rules")
     var selectedTabIndex by remember { mutableIntStateOf(0) }
-
-    val equipmentList = remember {
-        listOf("Projector", "Whiteboard", "Wifi", "Microphone", "Podium")
-    }
 
     // Ngày & khung giờ đang chọn (lấy từ ViewModel)
     val ready: DayAvailability? = (availability as? AvailabilityUiState.Ready)?.day
@@ -98,11 +93,12 @@ fun FacilityDetailsScreen(
     val currentStartTime = selection?.let { clockLabel(it.startMinute) } ?: "--:--"
     val currentEndTime = selection?.let { clockLabel(it.endMinute) } ?: "--:--"
     val totalDurationText = selection?.let { durationLabel(it.endMinute - it.startMinute) } ?: "—"
-    var reason by remember { mutableStateOf("") }
-    val canConfirm = ready != null && ready.blockedReason == null && selection != null && !isSubmitting
+    var reason by rememberSaveable { mutableStateOf("") }
+    val canConfirm = ready != null && ready.epochDay == selectedDay && ready.blockedReason == null &&
+        selection != null && !isSubmitting
 
     // State bật/tắt bảng xác nhận đặt phòng
-    var showConfirmDialog by remember { mutableStateOf(false) }
+    var showConfirmDialog by remember(facility, selectedDay, selection, canConfirm) { mutableStateOf(false) }
 
     // Menu giờ bắt đầu: ô nào đã có người đặt / đã qua thì làm mờ
     val startOptions = remember(ready) {
@@ -210,6 +206,7 @@ fun FacilityDetailsScreen(
             },
             confirmButton = {
                 Button(
+                    enabled = canConfirm,
                     onClick = {
                         showConfirmDialog = false
                         onConfirmBookingClick(reason)
@@ -295,7 +292,7 @@ fun FacilityDetailsScreen(
                     }
 
                     Text(
-                        text = "Facilities Details",
+                        text = "Facility Details",
                         color = Color.White,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
@@ -342,7 +339,7 @@ fun FacilityDetailsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(145.dp)
-                                .background(Color(0xFFD6E6E8)),
+                                .background(facility.coverTint),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -391,7 +388,7 @@ fun FacilityDetailsScreen(
 
                             Spacer(modifier = Modifier.height(12.dp))
 
-                            // Thanh 3 Tabs: Description | Equipment | Rules
+                            // Thanh 3 Tabs: Description | Access | Rules
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -426,53 +423,22 @@ fun FacilityDetailsScreen(
                             Spacer(modifier = Modifier.height(10.dp))
 
                             when (selectedTabIndex) {
-                                0 -> {
-                                    Text(
-                                        text = facilityDescription,
-                                        color = TextMuted,
-                                        fontSize = 12.sp,
-                                        lineHeight = 17.sp
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Text(
-                                        text = "Available Equipment",
-                                        color = TextNavyDark,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        equipmentList.forEach { item ->
-                                            EquipmentTagChip(label = item)
-                                        }
+                                0 -> Text(
+                                    text = facilityDescription, color = TextMuted,
+                                    fontSize = 12.sp, lineHeight = 17.sp,
+                                    modifier = Modifier.heightIn(max = 88.dp).verticalScroll(rememberScrollState())
+                                )
+                                1 -> Text(
+                                    text = ready?.blockedReason ?: (if (ready == null) facility.statusNote else null)
+                                        ?: if (facility.teacherOnly) "Teachers only" else "Students and teachers",
+                                    color = TextMuted, fontSize = 12.sp
+                                )
+                                2 -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (ready != null) {
+                                        RuleBulletItem("Campus hours: ${clockLabel(ready.openMinutes)} – ${clockLabel(ready.closeMinutes)}")
+                                        RuleBulletItem("Maximum booking: ${durationLabel(ready.maxDurationMinutes)}")
                                     }
-                                }
-                                1 -> {
-                                    Text(
-                                        text = "All equipment is pre-installed and tested prior to scheduled sessions:",
-                                        color = TextMuted,
-                                        fontSize = 12.sp,
-                                        lineHeight = 17.sp
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        equipmentList.forEach { item ->
-                                            EquipmentTagChip(label = item)
-                                        }
-                                    }
-                                }
-                                2 -> {
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        RuleBulletItem("Check in within 15 minutes of your reserved start time.")
-                                        RuleBulletItem("No food or open beverages allowed near audio/projector consoles.")
-                                        RuleBulletItem("Turn off lights, AC, and microphones before leaving.")
-                                    }
+                                    RuleBulletItem("Admin approval is required.")
                                 }
                             }
                         }
@@ -750,6 +716,8 @@ fun FacilityDetailsScreen(
                         val blockedNote = when {
                             ready == null -> null
                             ready.blockedReason != null -> ready.blockedReason
+                            selection == null && ready.firstSelection() != null ->
+                                "Khung giờ đã chọn không còn trống. Vui lòng chọn giờ khác."
                             selection == null -> "Không còn khung giờ trống trong ngày này, hãy chọn ngày khác"
                             else -> null
                         }
@@ -817,23 +785,6 @@ private fun InfoPillBadge(text: String) {
             color = TealAccent,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold
-        )
-    }
-}
-
-@Composable
-private fun EquipmentTagChip(label: String) {
-    Box(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(Color(0xFFF2F4F7))
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-    ) {
-        Text(
-            text = label,
-            color = Color(0xFF344054),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium
         )
     }
 }
@@ -1000,6 +951,7 @@ fun FacilityDetailsScreenPreview() {
     )
     MaterialTheme {
         FacilityDetailsScreen(
+            facility = previewFacilities.first(),
             userName = "Nguyễn An",
             dayOptions = listOf(day, day + 1, day + 2),
             selectedDay = day,

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.smart_campus.data.repository.ApiException
 import com.example.smart_campus.data.repository.BookingRepository
+import com.example.smart_campus.data.repository.FacilityRepository
 import com.example.smart_campus.model.dto.Availability
 import com.example.smart_campus.model.dto.Booking
 import com.example.smart_campus.model.network.RetrofitClient
@@ -15,8 +16,11 @@ import com.example.smart_campus.ui.theme.screen_user.DEFAULT_OPENING_MINUTES
 import com.example.smart_campus.ui.theme.screen_user.OccupiedRange
 import com.example.smart_campus.ui.theme.screen_user.SlotState
 import com.example.smart_campus.ui.theme.screen_user.TimeRange
+import com.example.smart_campus.ui.theme.screen_user.UserFacilityUiModel
 import com.example.smart_campus.ui.theme.screen_user.dateParam
 import com.example.smart_campus.ui.theme.screen_user.defaultEnd
+import com.example.smart_campus.ui.theme.screen_user.endOptions
+import com.example.smart_campus.ui.theme.screen_user.epochMsAt
 import com.example.smart_campus.ui.theme.screen_user.isEndSelectable
 import com.example.smart_campus.ui.theme.screen_user.isStartSelectable
 import com.example.smart_campus.ui.theme.screen_user.parseApiTime
@@ -24,9 +28,12 @@ import com.example.smart_campus.ui.theme.screen_user.parseClockMinutes
 import com.example.smart_campus.ui.theme.screen_user.slotStarts
 import com.example.smart_campus.ui.theme.screen_user.slotStates
 import com.example.smart_campus.ui.theme.screen_user.toRfc3339
+import com.example.smart_campus.ui.theme.screen_user.toUiModel
 import com.example.smart_campus.ui.theme.screen_user.unavailableLabel
 import com.example.smart_campus.ui.theme.screen_user.upcomingDays
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,13 +72,19 @@ sealed interface BookingResult {
 class FacilityDetailsViewModel(
     private val facilityId: String,
     private val repository: BookingRepository,
+    private val rooms: FacilityRepository,
     private val onCreated: (Booking) -> Unit = {},
+    initialSearch: RoomSearch? = null,
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
-    val days: List<Long> = upcomingDays(now())
+    val days: List<Long> get() = upcomingDays(now())
 
-    private val _selectedDay = MutableStateFlow(days.first())
+    private val _facility = MutableStateFlow<UserFacilityUiModel?>(null)
+    val facility = _facility.asStateFlow()
+
+    private val _selectedDay = MutableStateFlow(initialSearch?.epochDay ?: days.first())
+    private var requested = initialSearch?.selection
     val selectedDay: StateFlow<Long> = _selectedDay.asStateFlow()
 
     private val _availability = MutableStateFlow<AvailabilityUiState>(AvailabilityUiState.Loading)
@@ -88,48 +101,76 @@ class FacilityDetailsViewModel(
 
     private var loadJob: Job? = null
 
-    init {
-        loadAvailability()
-    }
-
     fun selectDay(epochDay: Long) {
-        if (epochDay == _selectedDay.value) return
+        if (_isSubmitting.value || epochDay == _selectedDay.value) return
         _selectedDay.value = epochDay
+        requested = null
         _selection.value = null
-        loadAvailability()
+        loadAvailability(refreshRoom = _availability.value is AvailabilityUiState.Error)
     }
 
-    fun loadAvailability() {
-        loadJob?.cancel()
-        val day = _selectedDay.value
-        loadJob = viewModelScope.launch {
-            _availability.value = AvailabilityUiState.Loading
-            repository.getAvailability(facilityId, dateParam(day)).fold(
-                onSuccess = { data ->
-                    val dayAvailability = data.toDayAvailability(day)
-                    _availability.value = AvailabilityUiState.Ready(dayAvailability)
-                    _selection.value = keepOrPickSelection(_selection.value, dayAvailability)
-                },
-                onFailure = { e ->
-                    _availability.value = AvailabilityUiState.Error(e.message ?: "Không tải được lịch của phòng")
-                },
-            )
+    fun refresh() {
+        if (_isSubmitting.value || loadJob?.isActive == true) return
+        val options = days
+        if (_selectedDay.value !in options) {
+            _selectedDay.value = options.first()
+            requested = null
+            _selection.value = null
         }
+        loadAvailability(refreshRoom = true)
+    }
+
+    private fun loadAvailability(refreshRoom: Boolean = false) {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch { fetchDay(refreshRoom) }
+    }
+
+    internal suspend fun fetchDay(refreshRoom: Boolean = true) = coroutineScope {
+        val day = _selectedDay.value
+        if (readyDay()?.epochDay != day) _availability.value = AvailabilityUiState.Loading
+        val roomRequest = if (refreshRoom || _facility.value == null) {
+            async { rooms.getFacility(facilityId).mapCatching { it.toUiModel() } }
+        } else null
+        val availability = repository.getAvailability(facilityId, dateParam(day))
+        roomRequest?.await()?.fold(
+            onSuccess = { _facility.value = it },
+            onFailure = {
+                _selection.value = null
+                _availability.value = AvailabilityUiState.Error(it.message ?: "Could not load room details.")
+                return@coroutineScope
+            }
+        )
+        availability.mapCatching { it.checkedDay(facilityId, day) }.fold(
+            onSuccess = { next ->
+                val selected = next.resolveSelection(requested)
+                if (requested == null) requested = selected
+                _selection.value = selected
+                _availability.value = AvailabilityUiState.Ready(next)
+            },
+            onFailure = { e ->
+                _selection.value = null
+                _availability.value = AvailabilityUiState.Error(e.message ?: "Không tải được lịch của phòng")
+            },
+        )
     }
 
     fun selectStart(startMinute: Int) {
+        if (_isSubmitting.value) return
         val day = readyDay() ?: return
         if (!isStartSelectable(day.epochDay, startMinute, day.free)) return
         val end = defaultEnd(day.epochDay, startMinute, day.closeMinutes, day.maxDurationMinutes, day.free) ?: return
-        _selection.value = TimeSelection(startMinute, end)
+        requested = TimeSelection(startMinute, end)
+        _selection.value = requested
     }
 
     fun selectEnd(endMinute: Int) {
+        if (_isSubmitting.value) return
         val day = readyDay() ?: return
         val current = _selection.value ?: return
         if (endMinute - current.startMinute > day.maxDurationMinutes) return
         if (!isEndSelectable(day.epochDay, current.startMinute, endMinute, day.free)) return
-        _selection.value = current.copy(endMinute = endMinute)
+        requested = current.copy(endMinute = endMinute)
+        _selection.value = requested
     }
 
     fun book(reason: String) {
@@ -139,16 +180,21 @@ class FacilityDetailsViewModel(
         val problem = when {
             day.blockedReason != null -> day.blockedReason
             selection == null -> "Vui lòng chọn khung giờ còn trống"
+            !day.allows(selection) || epochMsAt(day.epochDay, selection.startMinute) <= now() ->
+                "Khung giờ đã thay đổi, hãy chọn lại giờ đặt"
+            reason.trim().length > 500 -> "Mục đích sử dụng tối đa 500 ký tự"
             reason.isBlank() -> "Vui lòng nhập mục đích sử dụng phòng"
             else -> null
         }
         if (problem != null) {
+            if (selection != null && epochMsAt(day.epochDay, selection.startMinute) <= now()) loadAvailability()
             _result.value = BookingResult.Failure(problem)
             return
         }
         if (selection == null) return
+        loadJob?.cancel()
+        _isSubmitting.value = true
         viewModelScope.launch {
-            _isSubmitting.value = true
             repository.createBooking(
                 facilityId = facilityId,
                 startTime = toRfc3339(day.epochDay, selection.startMinute),
@@ -156,13 +202,20 @@ class FacilityDetailsViewModel(
                 reason = reason.trim(),
             ).fold(
                 onSuccess = { created ->
-                    if (created.status == "PENDING" && created.facilityId == facilityId) onCreated(created)
-                    _result.value = BookingResult.Success("Đã gửi yêu cầu đặt phòng, đang chờ Admin duyệt")
+                    if (!created.bookingId.isNullOrBlank() && created.status == "PENDING" && created.facilityId == facilityId &&
+                        parseApiTime(created.startTime) == epochMsAt(day.epochDay, selection.startMinute) &&
+                        parseApiTime(created.endTime) == epochMsAt(day.epochDay, selection.endMinute)) {
+                        onCreated(created)
+                        _result.value = BookingResult.Success("Đã gửi yêu cầu đặt phòng, đang chờ Admin duyệt")
+                    } else {
+                        _result.value = BookingResult.Failure("Không xác nhận được lịch vừa gửi. Hãy kiểm tra My Bookings.")
+                        loadAvailability()
+                    }
                 },
                 onFailure = { e ->
                     _result.value = BookingResult.Failure(e.message ?: "Đặt phòng thất bại")
                     // Có người vừa đặt trước: tải lại để khung giờ đó hiện là đã đặt
-                    if ((e as? ApiException)?.code == BookingRepository.CONFLICT) loadAvailability()
+                    if (e is ApiException && (e.httpCode == 403 || e.httpCode == 409)) loadAvailability(refreshRoom = true)
                 },
             )
             _isSubmitting.value = false
@@ -175,25 +228,35 @@ class FacilityDetailsViewModel(
 
     private fun readyDay(): DayAvailability? = (_availability.value as? AvailabilityUiState.Ready)?.day
 
-    /** Giữ khung giờ đang chọn nếu vẫn còn trống, không thì chọn khung trống đầu tiên. */
-    private fun keepOrPickSelection(current: TimeSelection?, day: DayAvailability): TimeSelection? {
-        if (day.blockedReason != null) return null
-        if (current != null && isEndSelectable(day.epochDay, current.startMinute, current.endMinute, day.free)) {
-            return current
-        }
-        val start = slotStarts(day.openMinutes, day.closeMinutes)
-            .firstOrNull { isStartSelectable(day.epochDay, it, day.free) } ?: return null
-        val end = defaultEnd(day.epochDay, start, day.closeMinutes, day.maxDurationMinutes, day.free) ?: return null
-        return TimeSelection(start, end)
-    }
-
     companion object {
-        fun factory(facilityId: String, onCreated: (Booking) -> Unit): ViewModelProvider.Factory = viewModelFactory {
+        fun factory(facilityId: String, onCreated: (Booking) -> Unit, search: RoomSearch?): ViewModelProvider.Factory = viewModelFactory {
             initializer {
-                FacilityDetailsViewModel(facilityId, BookingRepository(RetrofitClient.apiService), onCreated)
+                val api = RetrofitClient.apiService
+                FacilityDetailsViewModel(facilityId, BookingRepository(api), FacilityRepository(api), onCreated, search)
             }
         }
     }
+}
+
+internal fun DayAvailability.allows(selection: TimeSelection): Boolean =
+    blockedReason == null && selection.startMinute in slotStarts(openMinutes, closeMinutes) &&
+        selection.endMinute in endOptions(selection.startMinute, closeMinutes, maxDurationMinutes) &&
+        isEndSelectable(epochDay, selection.startMinute, selection.endMinute, free)
+
+// A requested slot that became occupied must be reselected explicitly.
+internal fun DayAvailability.resolveSelection(requested: TimeSelection?): TimeSelection? =
+    if (requested == null) firstSelection() else requested.takeIf(::allows)
+
+internal fun DayAvailability.firstSelection(): TimeSelection? {
+    if (blockedReason != null) return null
+    val start = slotStarts(openMinutes, closeMinutes).firstOrNull { isStartSelectable(epochDay, it, free) } ?: return null
+    val end = defaultEnd(epochDay, start, closeMinutes, maxDurationMinutes, free) ?: return null
+    return TimeSelection(start, end)
+}
+
+internal fun Availability.checkedDay(id: String, day: Long): DayAvailability {
+    require(facilityId == id && date == dateParam(day)) { "Unexpected room or date. Please refresh." }
+    return toDayAvailability(day)
 }
 
 /** DTO của B01 -> dữ liệu cho thanh thời gian. */
