@@ -2,6 +2,7 @@ package com.example.smart_campus.ui.admin
 
 import com.example.smart_campus.data.repository.AdminRepository
 import com.example.smart_campus.data.repository.ApiException
+import com.example.smart_campus.model.Role
 import com.example.smart_campus.model.dto.*
 import com.example.smart_campus.model.network.ApiService
 import com.google.gson.Gson
@@ -50,6 +51,33 @@ class AdminIntegrationTest {
     }
 
     private fun Request.json() = JsonParser.parseString(Buffer().apply { body!!.writeTo(this) }.readUtf8()).asJsonObject
+
+    @Test fun accountDirectoryPaginatesAndSearchesWithoutLoadingBookings() = runBlocking {
+        val profile = User("9007199254740993", "Nguyễn An", "an+lab@example.test", "STUDENT", created)
+        val repo = repository { req ->
+            assertEquals("/api/admin/users", req.url.encodedPath)
+            assertEquals("GET", req.method)
+            assertEquals("an+lab@example.test", req.url.queryParameter("q"))
+            assertEquals("STUDENT", req.url.queryParameter("role"))
+            assertEquals("2", req.url.queryParameter("page"))
+            assertEquals("20", req.url.queryParameter("limit"))
+            PageResponse(listOf(profile), 2, 20, 21)
+        }
+        val result = repo.accounts("  an+lab@example.test ", Role.STUDENT, 2)
+        assertEquals(21, result.total)
+        assertEquals(profile, result.items.single())
+    }
+
+    @Test fun accountDirectorySupportsEmptyResultsAndRejectsWrongPage() = runBlocking {
+        val repo = repository { req ->
+            assertNull(req.url.queryParameter("q"))
+            assertNull(req.url.queryParameter("role"))
+            PageResponse(emptyList<User>(), 1, 20, 0)
+        }
+        assertTrue(repo.accounts("  ", null, 1).items.isEmpty())
+        assertTrue(runCatching { repo.accounts("", null, 2) }.isFailure)
+        assertTrue(runCatching { repo.accounts("", Role.UNKNOWN, 1) }.isFailure)
+    }
 
     @Test fun allPagesKeepIdsAndCampusTimes() = runBlocking {
         val repo = repository { req ->

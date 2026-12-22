@@ -1,5 +1,6 @@
 package com.example.smart_campus.data.repository
 
+import com.example.smart_campus.model.Role
 import com.example.smart_campus.model.dto.*
 import com.example.smart_campus.model.network.ApiService
 import com.example.smart_campus.model.network.RetrofitClient
@@ -28,6 +29,19 @@ internal class AdminRepository(private val api: ApiService) {
             page++
         }
         AdminData(bookings.distinctBy { it.bookingId }, facilities.await().distinctBy { it.facilityId })
+    }
+
+    // Fetch profiles only while the admin directory is open.
+    suspend fun accounts(search: String, role: Role?, page: Int): PageResponse<User> {
+        require(role != Role.UNKNOWN && page > 0)
+        val data = api.getAdminUsers(search.trim().ifEmpty { null }, role?.name, page, 20).checked()
+        check(data.page == page && data.limit == 20 && data.total >= 0 &&
+            data.items.size <= data.limit && data.items.distinctBy { it.userId }.size == data.items.size &&
+            data.items.all {
+                !it.userId.isNullOrBlank() && !it.fullName.isNullOrBlank() && !it.email.isNullOrBlank() &&
+                    Role.from(it.role) != Role.UNKNOWN && (role == null || role.name == it.role)
+            }) { "Invalid account page." }
+        return data
     }
 
     suspend fun review(id: String, rejection: String?): Booking {

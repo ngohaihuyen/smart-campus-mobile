@@ -55,6 +55,7 @@ khi chạy local thì lấy từ `seed.sql` (nhánh `feature/database`). Tài kh
 | AD02 | PATCH | /api/admin/bookings/{bookingId}/status | ADMIN |
 | AD03 | POST | /api/admin/facilities | ADMIN |
 | AD04 | PATCH | /api/admin/facilities/{facilityId} | ADMIN |
+| AD05 | GET | /api/admin/users?q=&role=&page=&limit= | ADMIN |
 | | DELETE | /api/admin/facilities/{facilityId} (ngừng sử dụng, không xóa dòng) | ADMIN |
 
 Bảng đối chiếu từng mục của file draw.io (Workflow, System Architecture, ERD, API Catalog) với code: [docs/BACKEND_NOTES.md mục 7](docs/BACKEND_NOTES.md).
@@ -68,6 +69,26 @@ Bảng đối chiếu từng mục của file draw.io (Workflow, System Architec
 - Sinh viên chỉ được đặt phòng `ALL`. Giảng viên được đặt cả phòng `TEACHER_ONLY`. Admin quản lý phòng và xét duyệt lịch, không đặt phòng. Thao tác vượt quyền trả HTTP 403 và giữ phiên đang đăng nhập.
 
 Chạy `npm test` trong thư mục `backend` để kiểm tra email, JWT và quyền truy cập bằng tài khoản trong bộ nhớ, không cần kết nối MySQL.
+
+## Kiểm thử đồng thời trên MySQL 8
+
+Trong thư mục `backend`, chạy `npm run test:mysql` với MySQL thử nghiệm đang hoạt động.
+Bộ kiểm thử đọc `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` từ môi trường hoặc `.env`.
+Có thể dùng `TEST_MYSQL_SOCKET` để kết nối qua Unix socket. Tài khoản MySQL cần quyền tạo
+và xóa database thử nghiệm. Mỗi lần chạy tạo một database riêng tên `smart_campus_test_<mã ngẫu nhiên>`,
+lấy cấu trúc bảng từ `../database/schema.sql` và tự xóa database đó sau khi kiểm thử.
+Bộ kiểm thử tự chạy API trên cổng cục bộ ngẫu nhiên và bỏ qua `DB_NAME` của ứng dụng.
+
+| Trường hợp | Kết quả cần đạt |
+| --- | --- |
+| 10 yêu cầu cùng phòng và khung giờ | 1 HTTP 201, 9 HTTP 409 `BOOKING_CONFLICT`, đúng 1 dòng trong MySQL |
+| Giao một phần, bao chứa, trùng giờ quy đổi UTC | Lịch PENDING và APPROVED giữ chỗ, hai lịch sát nhau vẫn đặt được |
+| Hủy hoặc từ chối | Đặt lại được khung giờ đã giải phóng |
+| Cùng giờ ở hai phòng khác nhau | Cả hai yêu cầu đều nhận 201 |
+| Hai Admin cùng duyệt hoặc chủ lịch hủy khi Admin duyệt | Trạng thái và thông tin xét duyệt nhất quán |
+| Ngừng phòng trong khi tạo lịch | Lịch đã tạo phải xuất hiện trong cảnh báo hoặc yêu cầu bị từ chối |
+| Kiểm tra chéo bảng bookings | Không có cặp lịch giữ chỗ giao nhau trong cùng phòng |
+| Danh sách tài khoản Admin | Đúng quyền, trường dữ liệu, bộ lọc và phân trang, kể cả người chưa đặt phòng |
 
 ## Cấu trúc
 

@@ -21,7 +21,8 @@ fun AdminHomeScreen(
     facilitiesCount: Int,
     onOpenBooking: () -> Unit,
     onOpenFacilities: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenAccounts: () -> Unit = {}
 ) {
     val pending = bookings.count { it.status == BookingStatus.PENDING }
     val requesters = bookings.map { it.userId }.distinct().size
@@ -62,19 +63,10 @@ fun AdminHomeScreen(
             AdminInfoTile("Facility directory", "Manage $facilitiesCount facilities", CampusIconType.BUILDING, "Manage", onOpenFacilities)
         } }
         item { Box(Modifier.padding(horizontal = 14.dp)) {
-            AdminInfoTile("Booking requests", "Review pending reservations", CampusIconType.CALENDAR, "View", onOpenBooking)
+            AdminInfoTile("Accounts", "Browse students, teachers and admins", CampusIconType.USERS, "View", onOpenAccounts)
         } }
         item { Box(Modifier.padding(horizontal = 14.dp)) {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(12.dp)) {
-                Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CampusVectorIcon(CampusIconType.USERS, AdminColors.Blue, Modifier.size(23.dp))
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text("Requesters", fontWeight = FontWeight.Bold, color = AdminColors.Text, fontSize = 12.sp)
-                        Text("$requesters unique accounts with bookings", color = AdminColors.Muted, fontSize = 10.sp)
-                    }
-                }
-            }
+            AdminInfoTile("Booking requests", "Review pending reservations", CampusIconType.CALENDAR, "View", onOpenBooking)
         } }
     }
 }

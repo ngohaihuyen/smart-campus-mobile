@@ -101,7 +101,7 @@ test('admin and booking routes enforce roles before entering their controllers',
     assert.equal(profile.password_hash, undefined);
     const denied = user.role === 'ADMIN'
       ? ['POST bookings', 'GET bookings/my', 'DELETE bookings/1', 'GET notifications']
-      : ['GET admin/bookings', 'PATCH admin/bookings/1/status', 'POST admin/facilities',
+      : ['GET admin/users', 'GET admin/bookings', 'PATCH admin/bookings/1/status', 'POST admin/facilities',
          'PATCH admin/facilities/1', 'DELETE admin/facilities/1'];
     for (const route of denied) {
       const [method, path] = route.split(' ');

@@ -1,6 +1,8 @@
 package com.example.smart_campus.data.local
 
 import com.example.smart_campus.data.repository.AuthRepository
+import com.example.smart_campus.data.repository.ApiException
+import com.example.smart_campus.data.repository.BookingRepository
 import com.example.smart_campus.model.Role
 import com.example.smart_campus.model.dto.AuthResponse
 import com.example.smart_campus.model.dto.LoginRequest
@@ -215,6 +217,27 @@ class SessionTest {
         AuthRepository(api(reopened) { 401 to "{}" }, reopened).restore()
         assertEquals(SessionState.LoggedOut, reopened.state.value)
         assertNull(storage.saved)
+    }
+
+    @Test
+    fun bookingConflictDoesNotRetryOrSignOutTheUser() = runBlocking {
+        sessions.saveLogin(login)
+        var writes = 0
+        val api = api(sessions) { req ->
+            assertEquals("POST", req.method)
+            assertEquals("/api/bookings", req.url.encodedPath)
+            writes++
+            409 to """{"success":false,"message":"Trùng thời gian","data":null,
+                "error":{"code":"BOOKING_CONFLICT","conflicts":[{"startTime":"2030-01-15T02:00:00Z",
+                "endTime":"2030-01-15T03:00:00Z","status":"PENDING"}]}}"""
+        }
+        val result = BookingRepository(api).createBooking("1", "2030-01-15T02:00:00Z", "2030-01-15T03:00:00Z", "Study")
+        val error = result.exceptionOrNull() as ApiException
+        assertEquals(409, error.httpCode)
+        assertEquals(BookingRepository.CONFLICT, error.code)
+        assertEquals("Trùng thời gian", error.message)
+        assertEquals(1, writes)
+        assertTrue(sessions.state.value is SessionState.LoggedIn)
     }
 
     @Test

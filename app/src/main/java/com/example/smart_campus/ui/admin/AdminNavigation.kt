@@ -28,7 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class AdminTab { HOME, BOOKING, FACILITIES, PROFILE }
-private enum class AdminPage { HOME, BOOKING, FACILITIES, PROFILE, BOOKING_DETAIL, BOOKING_HISTORY, ADD_FACILITY }
+private enum class AdminPage { HOME, BOOKING, FACILITIES, PROFILE, BOOKING_DETAIL, BOOKING_HISTORY, ADD_FACILITY, ACCOUNTS }
 
 @Composable
 fun AdminNavigation(
@@ -53,7 +53,8 @@ fun AdminNavigation(
     var selectedBookingId by rememberSaveable(user.id) { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<Facility?>(null) }
     val scope = rememberCoroutineScope()
-    val store = remember(user.id) { AdminStore(AdminRepository(RetrofitClient.apiService), scope) }
+    val repository = remember(user.id) { AdminRepository(RetrofitClient.apiService) }
+    val store = remember(repository) { AdminStore(repository, scope) }
     val feedback = remember { SnackbarHostState() }
     fun confirm(message: String) {
         scope.launch {
@@ -63,7 +64,7 @@ fun AdminNavigation(
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(store, lifecycle, page) {
-        if (page == AdminPage.PROFILE || page == AdminPage.ADD_FACILITY) return@LaunchedEffect
+        if (page == AdminPage.PROFILE || page == AdminPage.ADD_FACILITY || page == AdminPage.ACCOUNTS) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 store.refresh()
@@ -80,19 +81,22 @@ fun AdminNavigation(
     }
 
     val mainTab = when (page) {
-        AdminPage.HOME -> AdminTab.HOME
+        AdminPage.HOME, AdminPage.ACCOUNTS -> AdminTab.HOME
         AdminPage.BOOKING, AdminPage.BOOKING_DETAIL, AdminPage.BOOKING_HISTORY -> AdminTab.BOOKING
         AdminPage.FACILITIES, AdminPage.ADD_FACILITY -> AdminTab.FACILITIES
         AdminPage.PROFILE -> AdminTab.PROFILE
     }
-    val isDetail = page == AdminPage.BOOKING_DETAIL || page == AdminPage.BOOKING_HISTORY || page == AdminPage.ADD_FACILITY
-    BackHandler(enabled = isDetail) {
-        page = if (page == AdminPage.ADD_FACILITY) AdminPage.FACILITIES else AdminPage.BOOKING
+    val parent = when (page) {
+        AdminPage.ADD_FACILITY -> AdminPage.FACILITIES
+        AdminPage.BOOKING_DETAIL, AdminPage.BOOKING_HISTORY -> AdminPage.BOOKING
+        AdminPage.ACCOUNTS -> AdminPage.HOME
+        else -> null
     }
+    BackHandler(enabled = parent != null) { parent?.let { page = it } }
     Scaffold(modifier = modifier.background(AdminColors.Teal).statusBarsPadding(), containerColor = AdminColors.Background,
         snackbarHost = { SnackbarHost(feedback) },
         bottomBar = { AdminBottomBar(mainTab) { tab ->
-            if (tab == mainTab && !isDetail) store.refresh()
+            if (tab == mainTab && parent == null) store.refresh()
             page = when (tab) {
                 AdminTab.HOME -> AdminPage.HOME
                 AdminTab.BOOKING -> AdminPage.BOOKING
@@ -105,6 +109,10 @@ fun AdminNavigation(
             val current = store.snapshot
             if (page == AdminPage.PROFILE) {
                 AdminProfileScreen(user, onLogout)
+                return@Column
+            }
+            if (page == AdminPage.ACCOUNTS) {
+                AdminAccountsScreen(repository, user.id, onBack = { page = AdminPage.HOME })
                 return@Column
             }
             store.loadError?.let { error ->
@@ -126,7 +134,8 @@ fun AdminNavigation(
             when (page) {
                 AdminPage.HOME -> AdminHomeScreen(bookings, facilities.size,
                     onOpenBooking = { page = AdminPage.BOOKING },
-                    onOpenFacilities = { page = AdminPage.FACILITIES })
+                    onOpenFacilities = { page = AdminPage.FACILITIES },
+                    onOpenAccounts = { page = AdminPage.ACCOUNTS })
                 AdminPage.BOOKING -> AdminBookingScreen(
                     bookings = bookings,
                     onOpenDetail = { selectedBookingId = it; page = AdminPage.BOOKING_DETAIL },
@@ -156,7 +165,7 @@ fun AdminNavigation(
                     },
                     onDeactivate = { id -> store.deactivate(id) { confirm("Facility closed") } }
                 )
-                AdminPage.PROFILE -> Unit
+                AdminPage.PROFILE, AdminPage.ACCOUNTS -> Unit
                 AdminPage.BOOKING_DETAIL -> AdminBookingDetailScreen(
                     booking = bookings.firstOrNull { it.id == selectedBookingId },
                     onBack = { page = AdminPage.BOOKING },

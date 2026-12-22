@@ -83,6 +83,14 @@ interface ApiService {
 
     // ==================== ADMIN ====================
 
+    @GET("admin/users")
+    suspend fun getAdminUsers(
+        @Query("q") query: String?,
+        @Query("role") role: String?,
+        @Query("page") page: Int,
+        @Query("limit") limit: Int
+    ): Response<ApiResponse<PageResponse<User>>>
+
     // AD01: Xem toàn bộ danh sách yêu cầu đặt phòng
     @GET("admin/bookings")
     suspend fun getAllBookings(

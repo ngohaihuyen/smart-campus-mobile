@@ -106,6 +106,8 @@ class FacilityRepositoryTest {
         override suspend fun cancelBooking(bookingId: String): Response<ApiResponse<Booking>> = unused()
         override suspend fun getNotifications(since: String?, page: Int, limit: Int):
             Response<ApiResponse<PageResponse<Notification>>> = unused()
+        override suspend fun getAdminUsers(query: String?, role: String?, page: Int, limit: Int):
+            Response<ApiResponse<PageResponse<User>>> = unused()
         override suspend fun getAllBookings(status: String?, facilityId: String?, userId: String?, date: String?, page: Int, limit: Int):
             Response<ApiResponse<PageResponse<Booking>>> = unused()
         override suspend fun reviewBookingStatus(bookingId: String, request: ReviewBookingRequest): Response<ApiResponse<Booking>> = unused()

@@ -24,9 +24,11 @@ pool.pool.on('connection', (conn) => {
 
 // Runs fn(conn) inside a transaction on ONE connection.
 // Commits if fn resolves, rolls back if it throws, always returns the connection to the pool.
-async function withTransaction(fn) {
+async function withTransaction(fn, { readCommitted = false } = {}) {
   const conn = await pool.getConnection();
   try {
+    // Applies only to the next transaction, never to other users of the pooled connection.
+    if (readCommitted) await conn.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
     await conn.beginTransaction();
     const result = await fn(conn);
     await conn.commit();

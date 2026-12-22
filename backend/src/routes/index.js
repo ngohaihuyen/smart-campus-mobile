@@ -1,6 +1,7 @@
 const express = require('express');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const auth = require('../controllers/auth.controller');
+const user = require('../controllers/user.controller');
 const facility = require('../controllers/facility.controller');
 const booking = require('../controllers/booking.controller');
 const { allowedEmailDomains } = require('../utils/account');
@@ -43,6 +44,7 @@ router.get('/bookings/my', bookers, booking.getMyBookings);              // B03
 router.delete('/bookings/:bookingId', bookers, booking.cancelBooking);   // B04
 router.get('/notifications', bookers, booking.getNotifications);        // workflow: approved/rejected notices
 
+router.get('/admin/users', adminOnly, user.listUsers);                                    // AD05
 router.get('/admin/bookings', adminOnly, booking.adminListBookings);                       // AD01
 router.patch('/admin/bookings/:bookingId/status', adminOnly, booking.updateBookingStatus); // AD02
 router.post('/admin/facilities', adminOnly, facility.createFacility);                      // AD03

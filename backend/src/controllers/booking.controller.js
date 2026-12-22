@@ -121,7 +121,7 @@ async function createBooking(req, res) {
   const reason = requiredText(body.reason, 'reason', 500);
   checkBookingTime(start, end, Date.now());
 
-  const bookingId = await withTransaction(async (conn) => {
+  const created = await withTransaction(async (conn) => {
     // 1. Lock the facility row: all bookings of this room are now serialized
     const [facilities] = await conn.query('SELECT * FROM facilities WHERE facility_id = ? FOR UPDATE', [facilityId]);
     const facility = facilities[0];
@@ -132,6 +132,8 @@ async function createBooking(req, res) {
     if (facility.operational_status !== 'ACTIVE') throw facilityUnavailable();
     checkBookingTime(start, end, Date.now()); // time may have passed while waiting for the lock
 
+    // The room lock serializes all writers for this facility. READ COMMITTED avoids
+    // locking the same empty index gap for two unrelated rooms during this scan.
     // 2. Overlap: existing.start < new.end AND existing.end > new.start (touching edges are fine)
     const [conflicts] = await conn.query(
       `SELECT start_time, end_time, status FROM bookings
@@ -151,10 +153,11 @@ async function createBooking(req, res) {
       "INSERT INTO bookings (user_id, facility_id, start_time, end_time, reason, status) VALUES (?, ?, ?, ?, ?, 'PENDING')",
       [req.user.userId, facilityId, toSql(start), toSql(end), reason]
     );
-    return String(result.insertId);
-  });
+    // Capture this write before releasing the lock. A review can follow immediately.
+    return loadBooking(conn, String(result.insertId));
+  }, { readCommitted: true });
 
-  return ok(res, toMyBooking(await loadBooking(pool, bookingId)), 'Gửi yêu cầu đặt phòng thành công, đang chờ Admin xử lý', 201);
+  return ok(res, toMyBooking(created), 'Gửi yêu cầu đặt phòng thành công, đang chờ Admin xử lý', 201);
 }
 
 // Shared by B03 and AD01. Optional filters:
@@ -283,7 +286,7 @@ async function updateBookingStatus(req, res) {
   const [found] = await pool.query('SELECT facility_id FROM bookings WHERE booking_id = ?', [bookingId]);
   if (found.length === 0) throw bookingNotFound();
 
-  await withTransaction(async (conn) => {
+  const reviewed = await withTransaction(async (conn) => {
     const { facility, booking } = await lockFacilityAndBooking(conn, bookingId, found[0].facility_id);
     if (booking.status !== 'PENDING') {
       throw new AppError(409, 'BOOKING_ALREADY_PROCESSED', `Lịch đặt không còn ở trạng thái chờ duyệt (hiện tại: ${booking.status})`);
@@ -297,10 +300,12 @@ async function updateBookingStatus(req, res) {
       'UPDATE bookings SET status = ?, rejection_reason = ?, reviewed_by = ?, reviewed_at = ? WHERE booking_id = ?',
       [status, rejectionReason, req.user.userId, toSql(now), bookingId]
     );
+    // Preserve the decision in the response even if the owner cancels after COMMIT.
+    return loadBooking(conn, bookingId);
   });
 
   const message = status === 'APPROVED' ? 'Đã duyệt lịch đặt' : 'Đã từ chối lịch đặt';
-  return ok(res, toAdminBooking(await loadBooking(pool, bookingId)), message);
+  return ok(res, toAdminBooking(reviewed), message);
 }
 
 module.exports = {

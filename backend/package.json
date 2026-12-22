@@ -5,6 +5,7 @@
   "main": "src/server.js",
   "scripts": {
     "test": "node --test",
+    "test:mysql": "node --test integration/mysql.cjs",
     "start": "node src/server.js",
     "dev": "nodemon src/server.js"
   },

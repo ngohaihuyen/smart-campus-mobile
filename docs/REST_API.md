@@ -175,6 +175,7 @@ Khi ghi `data = Booking/Facility/User`, toàn bộ trường của mẫu mục 3
 | AD02 | PATCH | /api/admin/bookings/{bookingId}/status | ADMIN |
 | AD03 | POST | /api/admin/facilities | ADMIN |
 | AD04 | PATCH | /api/admin/facilities/{facilityId} | ADMIN |
+| AD05 | GET | /api/admin/users | ADMIN |
 
 ### A01 Đăng ký
 
@@ -453,6 +454,21 @@ Lỗi: **400 VALIDATION_ERROR**, **401 UNAUTHORIZED**, **403 FORBIDDEN**,
 **404 FACILITY_NOT_FOUND**. UPDATE không thay đổi giá trị vẫn trả 200 nếu phòng tồn tại.
 Không thêm DELETE facility: nghiệp vụ ngừng hoạt động dùng PATCH này và giữ lịch sử.
 
+### AD05 Danh sách tài khoản
+
+`GET /api/admin/users?q=nguyen&role=STUDENT&page=1&limit=20`
+
+Chỉ ADMIN được xem. Danh sách lấy từ bảng `users`, bao gồm cả người chưa từng đặt phòng.
+Bỏ qua các tham số tùy chọn để xem tất cả tài khoản theo thứ tự họ tên rồi ID tăng dần.
+
+- `q` tìm một phần họ tên hoặc email, hoặc khớp chính xác ID như `3` hoặc `#3` (gửi `%233`). Tối đa 254 ký tự.
+- `role` nhận `STUDENT`, `TEACHER` hoặc `ADMIN`.
+- `page` bắt đầu từ 1. `limit` mặc định 20, tối đa 100.
+
+HTTP 200 trả về `data = { items, page, limit, total }`. Mỗi phần tử chỉ có `userId`,
+`fullName`, `email`, `role`, `createdAt`. `total` đếm tất cả kết quả khớp bộ lọc trước khi phân trang.
+API trả 400 khi bộ lọc không hợp lệ, 401 khi phiên không hợp lệ và 403 khi thiếu quyền Admin.
+
 ## 5. Quy tắc nghiệp vụ đã chốt
 
 | Chủ đề | Quy tắc |
@@ -495,7 +511,10 @@ Khi tạo booking, dùng cùng một kết nối MySQL trong suốt transaction:
 5. Có xung đột: ROLLBACK, trả 409 BOOKING_CONFLICT. Không có: INSERT PENDING rồi COMMIT.
 6. Chỉ trả 201 sau COMMIT. Có lỗi phải rollback và trả kết nối về pool.
 
-Đây là mô tả yêu cầu triển khai, không phải code backend đã tồn tại.
+Backend dùng `READ COMMITTED` riêng cho giao dịch tạo lịch để hai phòng khác nhau
+không cùng khóa một khoảng trống của chỉ mục booking. Khóa dòng phòng vẫn tuần tự hóa
+các lượt ghi vào cùng phòng. API lấy trạng thái vừa ghi trước khi nhả khóa và chỉ trả
+thành công sau khi COMMIT. Chạy `npm run test:mysql` trong thư mục `backend` để kiểm tra.
 Mọi luồng thay đổi lịch hoặc tạo trạng thái giữ chỗ phải theo cùng quy tắc khóa.
 Không dùng UNIQUE(facility_id, start_time) thay cho kiểm tra overlap.
 
