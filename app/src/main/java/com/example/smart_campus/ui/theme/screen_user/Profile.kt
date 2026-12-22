@@ -1,47 +1,35 @@
 package com.example.smart_campus.ui.theme.screen_user
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.outlined.Badge
-import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.NotificationsActive
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.example.smart_campus.notifications.bookingUpdatesEnabled
-import com.example.smart_campus.notifications.openBookingSettings
-import com.example.smart_campus.notifications.testBookingChannel
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.example.smart_campus.model.Role
 import com.example.smart_campus.model.User
+import com.example.smart_campus.notifications.bookingUpdatesEnabled
+import com.example.smart_campus.notifications.openBookingSettings
+import com.example.smart_campus.notifications.testBookingChannel
+import com.example.smart_campus.ui.AccountProfile
+import com.example.smart_campus.ui.ProfileCard
+import com.example.smart_campus.ui.ProfileRow
 import com.example.smart_campus.ui.theme.*
 import java.time.Instant
-import java.time.ZoneId
 
 @Composable
 fun UserProfileScreen(
@@ -50,400 +38,62 @@ fun UserProfileScreen(
     onBackClick: () -> Unit = {},
     onLogoutClick: () -> Unit = {}
 ) {
-    val context = LocalContext.current
-    var enabled by remember { mutableStateOf(false) }
-    LifecycleResumeEffect(context) {
-        enabled = context.bookingUpdatesEnabled()
-        onPauseOrDispose { }
+    var showRules by rememberSaveable(user.id) { mutableStateOf(false) }
+    AccountProfile(
+        user = user, title = "My Profile", onLogout = onLogoutClick,
+        modifier = Modifier.padding(bottom = bottomPadding), onBack = onBackClick
+    ) {
+        ProfileCard("Settings & Support") {
+            BookingUpdateSettings()
+            HorizontalDivider(color = ScreenBgGray)
+            ProfileRow(Icons.Outlined.Gavel, "Campus Booking Rules") { showRules = true }
+        }
     }
-    var showRulesDialog by remember { mutableStateOf(false) }
-
-    // Hộp thoại quy định đặt phòng của trường
-    if (showRulesDialog) {
+    if (showRules) {
         AlertDialog(
-            onDismissRequest = { showRulesDialog = false },
+            onDismissRequest = { showRules = false },
             containerColor = Color.White,
-            title = {
-                Text(
-                    text = "Campus Booking Rules",
-                    color = TextNavyDark,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            },
+            title = { Text("Campus Booking Rules", color = TextNavyDark) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("1. Choose a future time within campus hours. Requests need admin approval.", color = TextMuted, fontSize = 12.sp)
-                    Text("2. You can cancel pending requests and approved bookings that have not started.", color = TextMuted, fontSize = 12.sp)
-                    Text("3. Keep classrooms and laboratories clean after use.", color = TextMuted, fontSize = 12.sp)
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("1. Choose a future time within campus hours. Requests need admin approval.", color = TextNavyDark)
+                    Text("2. You can cancel pending requests and approved bookings that have not started.", color = TextNavyDark)
+                    Text("3. Keep classrooms and laboratories clean after use.", color = TextNavyDark)
                 }
             },
             confirmButton = {
-                Button(
-                    onClick = { showRulesDialog = false },
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = TealAccent)
-                ) {
-                    Text("Got It", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Button(onClick = { showRules = false }, colors = ButtonDefaults.buttonColors(containerColor = TealAccent)) {
+                    Text("Got It", color = Color.White)
                 }
             }
         )
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ScreenBgGray)
-            .padding(bottom = bottomPadding)
-    ) {
-        // LỚP 1: Nền Header Gradient bo cong 2 góc dưới
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(175.dp)
-                .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(TealGradientStart, TealGradientEnd)
-                    )
-                )
-        )
-
-        // LỚP 2: Card mô tả
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(modifier = Modifier.height(36.dp))
-
-            // Top Bar: Nút Back bên trái + Tiêu đề chính giữa
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                IconButton(
-                    onClick = onBackClick,
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-
-                Text(
-                    text = "My Profile",
-                    color = Color.White,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // CARD 1: Thẻ hồ sơ chính đè lên mép dưới Header
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = Color.White,
-                shadowElevation = 8.dp
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    // Ảnh đại diện tròn kèm huy hiệu camera nhỏ
-                    Box(contentAlignment = Alignment.BottomEnd) {
-                        Box(
-                            modifier = Modifier
-                                .size(68.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFE6F2F3))
-                                .border(2.5.dp, TealAccent, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Person,
-                                contentDescription = "Avatar",
-                                tint = TealGradientStart,
-                                modifier = Modifier.size(38.dp)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(NavyPrimary)
-                                .border(1.5.dp, Color.White, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CameraAlt,
-                                contentDescription = "Edit Avatar",
-                                tint = Color.White,
-                                modifier = Modifier.size(11.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = user.fullName,
-                        color = TextNavyDark,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    Text(
-                        text = user.email,
-                        color = TextMuted,
-                        fontSize = 12.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // Vai trò của tài khoản đang đăng nhập
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color(0xFFE6F2F3))
-                            .padding(horizontal = 12.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = user.role.name,
-                            color = TealAccent,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // CARD 2: Thông tin tài khoản (Account Information)
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = Color.White,
-                shadowElevation = 6.dp
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "Account Information",
-                        color = TextNavyDark,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    ProfileInfoRow(
-                        icon = Icons.Outlined.Badge,
-                        label = "Account ID",
-                        value = user.id
-                    )
-                    HorizontalDivider(thickness = 1.dp, color = Color(0xFFF2F4F7))
-                    ProfileInfoRow(
-                        icon = Icons.Outlined.DateRange,
-                        label = "Member since",
-                        value = user.createdAt.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate().toString()
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // CARD 3: Cài đặt & Hỗ trợ (Settings & Support)
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = Color.White,
-                shadowElevation = 6.dp
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Settings & Support",
-                        color = TextNavyDark,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Row(
-                        Modifier.fillMaxWidth().clickable { context.openBookingSettings() }.padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Outlined.NotificationsActive, null, tint = TealAccent, modifier = Modifier.size(24.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Booking updates", color = TextNavyDark, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                if (enabled) "On · Manage in Android settings" else "Off · Tap to allow notifications",
-                                color = TextMuted, fontSize = 11.sp
-                            )
-                        }
-                        Icon(Icons.Rounded.ChevronRight, "Notification settings", tint = TextMuted)
-                    }
-                    if (enabled) {
-                        TextButton(onClick = {
-                            if (!context.testBookingChannel()) {
-                                enabled = context.bookingUpdatesEnabled()
-                                context.openBookingSettings()
-                            } else {
-                                android.widget.Toast.makeText(context, "Check your notification shade", android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                        }) { Text("Send test notification", color = TealAccent) }
-                    }
-
-                    HorizontalDivider(thickness = 1.dp, color = Color(0xFFF2F4F7))
-
-                    ProfileActionRow(
-                        icon = Icons.Outlined.Gavel,
-                        title = "Campus Booking Rules",
-                        onClick = { showRulesDialog = true }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // NÚT LOG OUT
-            OutlinedButton(
-                onClick = onLogoutClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(46.dp),
-                shape = CircleShape,
-                border = BorderStroke(1.dp, Color(0xFFFECDCA)),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = Color(0xFFFEF3F2),
-                    contentColor = Color(0xFFD92D20)
-                )
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Logout,
-                    contentDescription = "Log Out",
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "LOG OUT",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-        }
     }
 }
 
 @Composable
-private fun ProfileInfoRow(
-    icon: ImageVector,
-    label: String,
-    value: String
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFFF2F4F7)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = TextNavyDark,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = label,
-                color = TextMuted,
-                fontSize = 11.sp
-            )
-            Text(
-                text = value,
-                color = TextNavyDark,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+private fun BookingUpdateSettings() {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(false) }
+    if (!LocalInspectionMode.current) {
+        LifecycleResumeEffect(context) {
+            enabled = context.bookingUpdatesEnabled()
+            onPauseOrDispose { }
         }
     }
-}
-
-@Composable
-private fun ProfileActionRow(
-    icon: ImageVector,
-    title: String,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFFE6F2F3)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = TealAccent,
-                    modifier = Modifier.size(18.dp)
-                )
+    ProfileRow(
+        Icons.Outlined.NotificationsActive,
+        "Booking updates",
+        if (enabled) "On · Manage in Android settings" else "Off · Tap to allow notifications"
+    ) { context.openBookingSettings() }
+    if (enabled) {
+        TextButton(onClick = {
+            if (context.testBookingChannel()) {
+                Toast.makeText(context, "Check your notification shade", Toast.LENGTH_SHORT).show()
+            } else {
+                enabled = context.bookingUpdatesEnabled()
+                context.openBookingSettings()
             }
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = title,
-                color = TextNavyDark,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-
-        Icon(
-            imageVector = Icons.Rounded.ChevronRight,
-            contentDescription = null,
-            tint = TextMuted,
-            modifier = Modifier.size(18.dp)
-        )
+        }) { Text("Send test notification", color = TealAccent) }
     }
 }
 
@@ -451,13 +101,9 @@ private fun ProfileActionRow(
 @Composable
 fun UserProfileScreenPreview() {
     MaterialTheme {
-        Scaffold(
-            bottomBar = {
-                UserBottomNavBar(selectedIndex = 3, onTabSelected = {})
-            }
-        ) { innerPadding ->
+        Scaffold(bottomBar = { UserBottomNavBar(selectedIndex = 3, onTabSelected = {}) }) { innerPadding ->
             UserProfileScreen(
-                user = User("1", "Nguyễn An", "student1@example.test", Role.STUDENT, Instant.EPOCH),
+                user = User("1", "Nguyễn An", "student1@example.test", Role.STUDENT, Instant.parse("2026-12-21T09:00:00Z")),
                 bottomPadding = innerPadding.calculateBottomPadding()
             )
         }
