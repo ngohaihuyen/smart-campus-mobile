@@ -31,7 +31,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.smart_campus.ui.theme.*
@@ -65,9 +64,9 @@ fun FacilityDetailsScreen(
     facility: UserFacilityUiModel,
     userName: String,
     // Dữ liệu đặt phòng từ FacilityDetailsViewModel (B01 availability)
-    dayOptions: List<Long> = upcomingDays(System.currentTimeMillis()),
-    selectedDay: Long = dayOptions.first(),
-    availability: AvailabilityUiState = AvailabilityUiState.Loading,
+    dayOptions: List<Long>,
+    selectedDay: Long,
+    availability: AvailabilityUiState,
     selection: TimeSelection? = null,
     isSubmitting: Boolean = false,
     onBackClick: () -> Unit = {},
@@ -654,43 +653,43 @@ fun FacilityDetailsScreen(
                                 }
                             }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                val open = ready?.openMinutes ?: DEFAULT_OPENING_MINUTES
-                                val close = ready?.closeMinutes ?: DEFAULT_CLOSING_MINUTES
-                                (open..close step 120).map { clockLabel(it) }
-                                    .forEach { tick ->
-                                        Text(
-                                            text = tick,
-                                            color = TextMuted,
-                                            fontSize = 9.sp
-                                        )
-                                    }
-                            }
+                            if (ready != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    (ready.openMinutes..ready.closeMinutes step 120).map { clockLabel(it) }
+                                        .forEach { tick ->
+                                            Text(
+                                                text = tick,
+                                                color = TextMuted,
+                                                fontSize = 9.sp
+                                            )
+                                        }
+                                }
 
-                            FlowRow(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 2.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                TimelineSlotStatus.entries.forEach { status ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .clip(RoundedCornerShape(2.dp))
-                                                .background(status.color)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = status.label,
-                                            color = Color(0xFF475467),
-                                            fontSize = 10.sp
-                                        )
+                                FlowRow(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    TimelineSlotStatus.entries.forEach { status ->
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(8.dp)
+                                                    .clip(RoundedCornerShape(2.dp))
+                                                    .background(status.color)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = status.label,
+                                                color = Color(0xFF475467),
+                                                fontSize = 10.sp
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -733,7 +732,7 @@ fun FacilityDetailsScreen(
                             onValueChange = { if (it.length <= 500) reason = it },
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("Purpose", fontSize = 12.sp) },
-                            placeholder = { Text("VD: Họp nhóm đồ án", color = TextMuted, fontSize = 12.sp) },
+                            placeholder = { Text("Enter the purpose of your booking", color = TextMuted, fontSize = 12.sp) },
                             singleLine = true,
                             shape = RoundedCornerShape(10.dp),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -929,41 +928,6 @@ private fun SummaryDetailRow(
             color = valueColor,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold
-        )
-    }
-}
-
-@Preview(showBackground = true, widthDp = 428, heightDp = 926)
-@Composable
-fun FacilityDetailsScreenPreview() {
-    // Dữ liệu mẫu chỉ cho Preview: 09:00–10:00 đã duyệt, 13:00–14:30 chờ duyệt
-    val day = daysFromCivil(2030, 1, 15)
-    val occupied = listOf(
-        OccupiedRange(TimeRange(epochMsAt(day, 9 * 60), epochMsAt(day, 10 * 60)), pending = false),
-        OccupiedRange(TimeRange(epochMsAt(day, 13 * 60), epochMsAt(day, 14 * 60 + 30)), pending = true),
-    )
-    val free = listOf(
-        TimeRange(epochMsAt(day, 7 * 60), epochMsAt(day, 9 * 60)),
-        TimeRange(epochMsAt(day, 10 * 60), epochMsAt(day, 13 * 60)),
-        TimeRange(epochMsAt(day, 14 * 60 + 30), epochMsAt(day, 21 * 60)),
-    )
-    val sample = DayAvailability(
-        epochDay = day,
-        openMinutes = DEFAULT_OPENING_MINUTES,
-        closeMinutes = DEFAULT_CLOSING_MINUTES,
-        maxDurationMinutes = 120,
-        slots = slotStates(day, DEFAULT_OPENING_MINUTES, DEFAULT_CLOSING_MINUTES, occupied, free),
-        free = free,
-        blockedReason = null,
-    )
-    MaterialTheme {
-        FacilityDetailsScreen(
-            facility = previewFacilities.first(),
-            userName = "Nguyễn An",
-            dayOptions = listOf(day, day + 1, day + 2),
-            selectedDay = day,
-            availability = AvailabilityUiState.Ready(sample),
-            selection = TimeSelection(10 * 60, 11 * 60)
         )
     }
 }

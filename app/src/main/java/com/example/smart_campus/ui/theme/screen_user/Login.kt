@@ -1,7 +1,6 @@
 package com.example.smart_campus.ui.theme.screen_user
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -27,7 +26,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -36,9 +34,7 @@ import com.example.smart_campus.ui.theme.*
 
 @Composable
 fun LoginScreen(
-    onLoginClick: (email: String, password: String) -> Unit = { _, _ -> },
-    onForgotPasswordClick: () -> Unit = {},
-    onCreateAccountClick: () -> Unit = {},
+    onLoginClick: (email: String, password: String) -> Unit,
     isLoading: Boolean = false,
     allowedEmailDomains: List<String> = emptyList()
 ) {
@@ -167,7 +163,7 @@ fun LoginScreen(
                         label = { Text("Password", fontSize = 13.sp) },
                         placeholder = {
                             Text(
-                                text = "••••••••••••",
+                                text = "Enter your password",
                                 color = TextMuted,
                                 fontSize = 14.sp
                             )
@@ -214,25 +210,6 @@ fun LoginScreen(
                             unfocusedLabelColor = TextMuted
                         )
                     )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    //Forgot Password?
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.CenterEnd
-                    ) {
-                        Text(
-                            text = "Forgot Password?",
-                            color = TealAccent,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { onForgotPasswordClick() }
-                                .padding(vertical = 4.dp, horizontal = 2.dp)
-                        )
-                    }
 
                     Spacer(modifier = Modifier.height(20.dp))
 
@@ -286,13 +263,5 @@ fun LoginScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-    }
-}
-
-@Preview(showBackground = true, widthDp = 428, heightDp = 926)
-@Composable
-fun LoginScreenPreview() {
-    MaterialTheme {
-        LoginScreen()
     }
 }

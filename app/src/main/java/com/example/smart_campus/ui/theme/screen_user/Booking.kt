@@ -32,7 +32,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -679,24 +678,6 @@ private fun EmptyBookingsCard(onBrowseClick: () -> Unit) {
                     fontWeight = FontWeight.Bold
                 )
             }
-        }
-    }
-}
-
-@Preview(showBackground = true, widthDp = 428, heightDp = 926)
-@Composable
-fun MyBookingsScreenPreview() {
-    MaterialTheme {
-        Scaffold(
-            bottomBar = {
-                UserBottomNavBar(selectedIndex = 2, onTabSelected = {})
-            }
-        ) { innerPadding ->
-            MyBookingsScreen(
-                userName = "Nguyễn An",
-                bottomPadding = innerPadding.calculateBottomPadding(),
-                uiState = MyBookingsUiState.Success(emptyList())
-            )
         }
     }
 }

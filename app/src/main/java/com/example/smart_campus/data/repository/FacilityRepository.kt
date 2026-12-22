@@ -2,7 +2,7 @@ package com.example.smart_campus.data.repository
 
 import com.example.smart_campus.model.dto.ApiResponse
 import com.example.smart_campus.model.dto.Facility
-import com.example.smart_campus.model.dto.PageResponse
+import com.example.smart_campus.model.dto.isExpectedPage
 import com.example.smart_campus.model.network.ApiService
 import com.example.smart_campus.model.network.RetrofitClient
 import com.google.gson.JsonParseException
@@ -25,11 +25,12 @@ class FacilityRepository(private val api: ApiService) {
         try {
             while (true) {
                 val response = api.getFacilities(sort = "name", page = page, limit = PAGE_SIZE)
-                val data: PageResponse<Facility>? = response.body()?.data
-                if (!response.isSuccessful || data == null) return Result.failure(toApiException(response))
-
+                val data = response.body()?.takeIf { it.success }?.data
+                if (!response.isSuccessful || data == null || !data.isExpectedPage(page, all.size)) {
+                    return Result.failure(toApiException(response))
+                }
                 all += data.items
-                if (data.items.isEmpty() || all.size >= data.total) break
+                if (all.size == data.total) break
                 page++
             }
         } catch (e: IOException) {
@@ -57,8 +58,9 @@ class FacilityRepository(private val api: ApiService) {
 
     private fun <T> toApiException(response: Response<ApiResponse<T>>): ApiException {
         // HTTP lỗi: body nằm trong errorBody(), dạng { success:false, message, error:{code} }
-        if (response.isSuccessful) return ApiException(response.code(), null, "Invalid facility response")
-        val error = RetrofitClient.parseError(response)
+        val error = if (response.isSuccessful) response.body()?.takeUnless { it.success }
+            else RetrofitClient.parseError(response)
+        if (response.isSuccessful && error == null) return ApiException(response.code(), null, "Invalid facility response")
         val message = error?.message?.takeIf { it.isNotBlank() } ?: "Lỗi máy chủ (HTTP ${response.code()})"
         return ApiException(response.code(), error?.error?.code, message)
     }

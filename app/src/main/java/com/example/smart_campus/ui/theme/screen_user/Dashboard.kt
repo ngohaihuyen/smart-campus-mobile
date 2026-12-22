@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
@@ -574,12 +573,3 @@ fun UserBottomNavBar(
         }
     }
 }
-
-@Preview(showBackground = true, widthDp = 428, heightDp = 926)
-@Composable
-fun UserDashboardScreenPreview() {
-    MaterialTheme {
-        UserDashboardScreen(userName = "Nguyễn An", state = DashboardUiState(), onRetry = {})
-    }
-}
-

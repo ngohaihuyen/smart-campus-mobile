@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -180,23 +179,6 @@ internal fun AdminBookingCard(
                     CampusVectorIcon(CampusIconType.CHEVRON, AdminColors.Blue, Modifier.size(17.dp))
                 }
             }
-        }
-    }
-}
-
-@Preview(name = "Admin Booking - rieng", widthDp = 390, heightDp = 844, showBackground = true)
-@Composable
-private fun AdminBookingPreview() {
-    // Chi preview man Booking trong file nay; khong goi AdminNavigation.
-    MaterialTheme {
-        AdminStandalonePreview(AdminTab.BOOKING) {
-            AdminBookingScreen(
-                bookings = exampleBookings(),
-                onOpenDetail = {},
-                onApprove = {},
-                onReject = { _, _ -> },
-                onOpenHistory = {}
-            )
         }
     }
 }

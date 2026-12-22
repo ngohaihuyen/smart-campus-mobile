@@ -51,6 +51,22 @@ class FacilityRepositoryTest {
     }
 
     @Test
+    fun failedEnvelopeCannotPopulateTheDirectoryEvenWithHttp200() = runBlocking {
+        val api = FakeApi {
+            val data = PageResponse(listOf(facility(1)), 1, 100, 1)
+            Response.success(ApiResponse(false, "Access denied", data, ApiError("FORBIDDEN")))
+        }
+        val error = FacilityRepository(api).getAllFacilities().exceptionOrNull() as ApiException
+        assertEquals("FORBIDDEN", error.code)
+    }
+
+    @Test
+    fun missingResultsAreNotAnEmptyDirectory() = runBlocking {
+        val api = FakeApi { page(emptyList(), 1, 3) }
+        assertTrue(FacilityRepository(api).getAllFacilities().isFailure)
+    }
+
+    @Test
     fun `HTTP 401 - lay message va error code tu body loi cua backend`() = runBlocking {
         val body = """{"success":false,"message":"Bạn chưa đăng nhập","data":null,"error":{"code":"UNAUTHORIZED"}}"""
         val api = FakeApi { Response.error(401, body.toResponseBody("application/json".toMediaType())) }

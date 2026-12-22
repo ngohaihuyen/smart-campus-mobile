@@ -454,12 +454,3 @@ internal fun CompactDropdown(
         }
     }
 }
-
-/** Standalone Previews receive the same persistent tab bar as the actual Admin Navigation. */
-@Composable
-internal fun AdminStandalonePreview(tab: AdminTab, content: @Composable () -> Unit) {
-    Scaffold(containerColor = AdminColors.Background,
-        bottomBar = { AdminBottomBar(selected = tab, onSelect = {}) }) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) { content() }
-    }
-}

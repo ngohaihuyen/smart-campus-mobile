@@ -5,7 +5,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 
 /** Component dùng chung: không chứa UI của màn hình khác. */
@@ -49,9 +48,3 @@ fun AdminInfoDialog(title: String, message: String, onDismiss: () -> Unit) {
     AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { Text(message) },
         confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } })
 }
-
-@Preview(name = "Approval confirmation", showBackground = true)
-@Composable private fun ApprovePreview() { MaterialTheme { AdminApproveDialog({}, {}, "BK-0148") } }
-
-@Preview(name = "Reject reason", showBackground = true)
-@Composable private fun RejectPreview() { MaterialTheme { AdminRejectDialog({}, {}) } }

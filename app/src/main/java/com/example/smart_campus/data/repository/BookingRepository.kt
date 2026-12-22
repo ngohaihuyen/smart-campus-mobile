@@ -4,6 +4,7 @@ import com.example.smart_campus.model.dto.ApiResponse
 import com.example.smart_campus.model.dto.Availability
 import com.example.smart_campus.model.dto.Booking
 import com.example.smart_campus.model.dto.CreateBookingRequest
+import com.example.smart_campus.model.dto.isExpectedPage
 import com.example.smart_campus.model.network.ApiService
 import com.example.smart_campus.model.network.RetrofitClient
 import com.google.gson.JsonParseException
@@ -35,8 +36,11 @@ class BookingRepository(private val api: ApiService) {
         while (true) {
             val pageData = call { api.getMyBookings(page = page, limit = PAGE_SIZE) }
                 .getOrElse { return Result.failure(it) }
+            if (!pageData.isExpectedPage(page, all.size)) {
+                return Result.failure(ApiException(null, null, "Invalid booking page. Please refresh."))
+            }
             all += pageData.items
-            if (pageData.items.isEmpty() || all.size >= pageData.total) break
+            if (all.size == pageData.total) break
             page++
         }
         return Result.success(all)
@@ -49,7 +53,7 @@ class BookingRepository(private val api: ApiService) {
     private suspend fun <T> call(request: suspend () -> Response<ApiResponse<T>>): Result<T> {
         return try {
             val response = request()
-            val data = response.body()?.data
+            val data = response.body()?.takeIf { it.success }?.data
             if (response.isSuccessful && data != null) {
                 Result.success(data)
             } else {

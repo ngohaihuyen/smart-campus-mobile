@@ -10,7 +10,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -69,10 +68,4 @@ fun AdminHomeScreen(
             AdminInfoTile("Booking requests", "Review pending reservations", CampusIconType.CALENDAR, "View", onOpenBooking)
         } }
     }
-}
-
-@Preview(name = "Admin Home", widthDp = 390, heightDp = 844, showBackground = true)
-@Composable
-private fun AdminHomePreview() {
-    MaterialTheme { AdminStandalonePreview(AdminTab.HOME) { AdminHomeScreen(exampleBookings(), exampleFacilities().size, {}, {}) } }
 }

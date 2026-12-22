@@ -15,7 +15,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.smart_campus.ui.theme.screen_user.facilityTypeLabel
@@ -151,21 +150,6 @@ private fun FacilityFigmaCard(facility: AdminFacility, onEdit: () -> Unit, onClo
                     }
                 }
             }
-        }
-    }
-}
-
-@Preview(name = "Admin Facilities - rieng", widthDp = 390, heightDp = 844, showBackground = true)
-@Composable
-private fun AdminFacilitiesPreview() {
-    // Chi preview man Facilities trong file nay; khong goi AdminNavigation.
-    MaterialTheme {
-        AdminStandalonePreview(AdminTab.FACILITIES) {
-            AdminFacilitiesScreen(
-                facilities = exampleFacilities(),
-                onAddFacility = {},
-                onEditFacility = {}
-            )
         }
     }
 }

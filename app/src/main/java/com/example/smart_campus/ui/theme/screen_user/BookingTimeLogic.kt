@@ -19,10 +19,6 @@ private const val MINUTE_MS = 60_000L
 /** Mỗi ô trên thanh thời gian / mỗi bước chọn giờ = 30 phút. */
 const val SLOT_MINUTES = 30
 
-/** Giờ mở/đóng cửa mặc định của backend (OPENING_TIME / CLOSING_TIME), dùng khi chưa có dữ liệu từ API. */
-const val DEFAULT_OPENING_MINUTES = 7 * 60
-const val DEFAULT_CLOSING_MINUTES = 21 * 60
-
 /** Số ngày cho phép chọn, tính từ hôm nay. */
 const val BOOKING_DAYS_AHEAD = 7
 
@@ -123,10 +119,11 @@ fun clockLabel(minuteOfDay: Int): String = "${pad2(minuteOfDay / 60)}:${pad2(min
 /** "07:00:00" hoặc "07:00" -> 420; sai định dạng -> null */
 fun parseClockMinutes(text: String?): Int? {
     val parts = text?.split(":") ?: return null
-    if (parts.size !in 2..3) return null
+    if (parts.size !in 2..3 || parts.any { it.length != 2 || !it.all(Char::isDigit) }) return null
+    if (parts.size == 3 && parts[2] != "00") return null
     val h = parts[0].toIntOrNull() ?: return null
     val m = parts[1].toIntOrNull() ?: return null
-    if (h !in 0..24 || m !in 0..59) return null
+    if (h !in 0..24 || m !in 0..59 || (h == 24 && m != 0)) return null
     return h * 60 + m
 }
 

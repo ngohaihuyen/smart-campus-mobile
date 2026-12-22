@@ -10,7 +10,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -92,10 +91,4 @@ fun AdminBookingDetailScreen(
             onReject(booking.id, reason); showReject = false
         })
     }
-}
-
-@Preview(name = "Admin Booking Detail", widthDp = 390, heightDp = 844, showBackground = true)
-@Composable
-private fun AdminBookingDetailPreview() {
-    MaterialTheme { AdminStandalonePreview(AdminTab.BOOKING) { AdminBookingDetailScreen(exampleBookings().first(), {}, {}, { _, _ -> }) } }
 }

@@ -7,9 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -31,7 +29,7 @@ import com.example.smart_campus.notifications.BookingLink
 import com.example.smart_campus.notifications.clearBookingNotifications
 import com.example.smart_campus.notifications.rememberBookingNotifications
 import com.example.smart_campus.ui.admin.AdminNavigation
-import com.example.smart_campus.ui.theme.*
+import com.example.smart_campus.ui.theme.ScreenBgGray
 import com.example.smart_campus.viewmodel.AvailabilityUiState
 import com.example.smart_campus.viewmodel.BookingResult
 import com.example.smart_campus.viewmodel.DashboardViewModel
@@ -468,21 +466,6 @@ private fun UserMainScreen(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun TabPlaceholderScreen(title: String) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = title,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextNavyDark
-        )
     }
 }
 

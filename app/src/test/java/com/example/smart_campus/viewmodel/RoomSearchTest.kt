@@ -188,6 +188,31 @@ class RoomSearchTest {
         }
     }
 
+    @Test fun invalidScheduleDoesNotInventHoursOrSuggestAnEmptyDay() = runBlocking {
+        for (schedule in listOf(
+            room.copy(openingTime = ""),
+            room.copy(closingTime = "24:90"),
+            room.copy(openingTime = "22:00"),
+            room.copy(freeIntervals = listOf(TimeInterval("invalid", "invalid"))),
+            room.copy(occupiedIntervals = listOf(OccupiedInterval(toRfc3339(day, 540), toRfc3339(day, 600), "APPROVED")))
+        )) {
+            val vm = details { schedule }
+            vm.fetchDay()
+            assertTrue(vm.availability.value is AvailabilityUiState.Error)
+            assertNull(vm.selection.value)
+        }
+    }
+
+    @Test fun customHoursAreReadFromTheServer() = runBlocking {
+        val vm = details { room.copy(openingTime = "08:30:00", closingTime = "16:30:00",
+            freeIntervals = listOf(interval(510, 990))) }
+        vm.fetchDay()
+        val schedule = (vm.availability.value as AvailabilityUiState.Ready).day
+        assertEquals(510, schedule.openMinutes)
+        assertEquals(990, schedule.closeMinutes)
+        assertEquals(TimeSelection(510, 570), vm.selection.value)
+    }
+
     @Test fun unavailableServerDoesNotLookLikeAFullRoom() = runBlocking {
         val vm = details { date ->
             if (date != room.date) throw IOException("offline")

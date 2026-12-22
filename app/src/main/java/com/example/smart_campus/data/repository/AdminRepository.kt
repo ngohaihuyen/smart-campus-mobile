@@ -23,9 +23,9 @@ internal class AdminRepository(private val api: ApiService) {
         var page = 1
         while (true) {
             val batch = api.getAllBookings(page = page, limit = 100).checked()
-            check(batch.page == page && batch.total >= 0) { "Invalid booking page." }
+            check(batch.isExpectedPage(page, bookings.size)) { "Invalid booking page." }
             bookings += batch.items
-            if (batch.items.isEmpty() || bookings.size >= batch.total) break
+            if (bookings.size == batch.total) break
             page++
         }
         AdminData(bookings.distinctBy { it.bookingId }, facilities.await().distinctBy { it.facilityId })

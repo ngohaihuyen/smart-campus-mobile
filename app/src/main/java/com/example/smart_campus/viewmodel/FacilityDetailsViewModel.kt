@@ -11,8 +11,6 @@ import com.example.smart_campus.data.repository.FacilityRepository
 import com.example.smart_campus.model.dto.Availability
 import com.example.smart_campus.model.dto.Booking
 import com.example.smart_campus.model.network.RetrofitClient
-import com.example.smart_campus.ui.theme.screen_user.DEFAULT_CLOSING_MINUTES
-import com.example.smart_campus.ui.theme.screen_user.DEFAULT_OPENING_MINUTES
 import com.example.smart_campus.ui.theme.screen_user.OccupiedRange
 import com.example.smart_campus.ui.theme.screen_user.SlotState
 import com.example.smart_campus.ui.theme.screen_user.TimeRange
@@ -286,17 +284,27 @@ internal fun Availability.checkedDay(id: String, day: Long): DayAvailability {
 
 /** DTO của B01 -> dữ liệu cho thanh thời gian. */
 fun Availability.toDayAvailability(epochDay: Long): DayAvailability {
-    val open = parseClockMinutes(openingTime) ?: DEFAULT_OPENING_MINUTES
-    val close = parseClockMinutes(closingTime) ?: DEFAULT_CLOSING_MINUTES
-    val occupied = occupiedIntervals.mapNotNull { o ->
-        val start = parseApiTime(o.startTime) ?: return@mapNotNull null
-        val end = parseApiTime(o.endTime) ?: return@mapNotNull null
-        OccupiedRange(TimeRange(start, end), pending = o.status != "APPROVED")
+    val invalidSchedule = "Invalid room schedule. Please refresh."
+    val open = parseClockMinutes(openingTime)
+    val close = parseClockMinutes(closingTime)
+    require(open != null && close != null && open < close && maxDurationMinutes > 0) { invalidSchedule }
+
+    fun range(startTime: String?, endTime: String?): TimeRange {
+        val start = parseApiTime(startTime)
+        val end = parseApiTime(endTime)
+        require(start != null && end != null && start < end) { invalidSchedule }
+        return TimeRange(start, end)
     }
-    val free = freeIntervals.mapNotNull { f ->
-        val start = parseApiTime(f.startTime) ?: return@mapNotNull null
-        val end = parseApiTime(f.endTime) ?: return@mapNotNull null
-        TimeRange(start, end)
+
+    val occupied = occupiedIntervals.map { interval ->
+        require(interval.status == "APPROVED" || interval.status == "PENDING") { invalidSchedule }
+        OccupiedRange(range(interval.startTime, interval.endTime), pending = interval.status == "PENDING")
+    }
+    val free = freeIntervals.map { interval ->
+        val window = range(interval.startTime, interval.endTime)
+        require(window.startMs >= epochMsAt(epochDay, open) && window.endMs <= epochMsAt(epochDay, close) &&
+            occupied.none { it.range.overlaps(window.startMs, window.endMs) }) { invalidSchedule }
+        window
     }
     val blockedReason = when {
         operationalStatus != "ACTIVE" -> unavailableLabel(unavailableReason, unavailableNote)

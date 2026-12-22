@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.smart_campus.ui.theme.screen_user.facilityTypeLabel
@@ -61,7 +60,7 @@ fun AdminAddFacilityScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     FacilityFieldLabel("Facility Name")
-                    CompactInput(name, { name = it }, "e.g Physics Lab 1")
+                    CompactInput(name, { name = it }, "Enter facility name")
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             FacilityFieldLabel("Category")
@@ -73,12 +72,12 @@ fun AdminAddFacilityScreen(
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             FacilityFieldLabel("Capacity")
-                            CompactInput(capacity, { capacity = it.filter(Char::isDigit) }, "e.g 50",
+                            CompactInput(capacity, { capacity = it.filter(Char::isDigit) }, "People",
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                         }
                     }
                     FacilityFieldLabel("Location")
-                    CompactInput(location, { location = it }, "e.g Building B, Floor 1")
+                    CompactInput(location, { location = it }, "Enter building and floor")
                     FacilityFieldLabel("Description")
                     CompactInput(description, { description = it }, "Enter facility details, hours, instructions...",
                         height = 72.dp, singleLine = false)
@@ -153,14 +152,4 @@ fun AdminAddFacilityScreen(
 @Composable
 private fun FacilityFieldLabel(text: String) {
     Text(text, color = Color(0xFF4E6075), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-}
-
-@Preview(name = "Admin Add Facility · Figma + taskbar", widthDp = 390, heightDp = 844, showBackground = true)
-@Composable
-private fun AdminAddFacilityPreview() {
-    MaterialTheme {
-        AdminStandalonePreview(AdminTab.FACILITIES) {
-            AdminAddFacilityScreen(onBack = {}, onSave = {})
-        }
-    }
 }

@@ -16,11 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.example.smart_campus.model.Role
 import com.example.smart_campus.model.User
 import com.example.smart_campus.notifications.bookingUpdatesEnabled
 import com.example.smart_campus.notifications.openBookingSettings
@@ -29,7 +27,6 @@ import com.example.smart_campus.ui.AccountProfile
 import com.example.smart_campus.ui.ProfileCard
 import com.example.smart_campus.ui.ProfileRow
 import com.example.smart_campus.ui.theme.*
-import java.time.Instant
 
 @Composable
 fun UserProfileScreen(
@@ -94,18 +91,5 @@ private fun BookingUpdateSettings() {
                 context.openBookingSettings()
             }
         }) { Text("Send test notification", color = TealAccent) }
-    }
-}
-
-@Preview(showBackground = true, widthDp = 428, heightDp = 926)
-@Composable
-fun UserProfileScreenPreview() {
-    MaterialTheme {
-        Scaffold(bottomBar = { UserBottomNavBar(selectedIndex = 3, onTabSelected = {}) }) { innerPadding ->
-            UserProfileScreen(
-                user = User("1", "Nguyễn An", "student1@example.test", Role.STUDENT, Instant.parse("2026-12-21T09:00:00Z")),
-                bottomPadding = innerPadding.calculateBottomPadding()
-            )
-        }
     }
 }

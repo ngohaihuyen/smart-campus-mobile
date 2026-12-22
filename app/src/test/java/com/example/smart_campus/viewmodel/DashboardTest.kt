@@ -117,6 +117,19 @@ class DashboardTest {
     }
 
     @Test
+    fun incompletePagesAreUnknownWhileSuccessfulEmptyPagesCountAsZero() = runBlocking {
+        val incomplete = dashboard { path, _ ->
+            if (path == "/api/facilities") PageResponse(emptyList<Facility>(), 1, 100, 2)
+            else PageResponse(emptyList<Booking>(), 1, 100, 1)
+        }.fetch()
+        assertNull(incomplete.bookings)
+        assertNull(incomplete.availableSpaces)
+        val empty = dashboard { _, _ -> PageResponse(emptyList<Booking>(), 1, 100, 0) }.fetch()
+        assertEquals(0, empty.bookings?.total)
+        assertEquals(0, empty.availableSpaces)
+    }
+
+    @Test
     fun laterPagesContributeToStatsAndRoomLinks() = runBlocking {
         val vm = dashboard { path, page ->
             when (path) {

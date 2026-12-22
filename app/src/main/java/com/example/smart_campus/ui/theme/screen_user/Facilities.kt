@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,51 +55,16 @@ data class UserFacilityUiModel(
     val statusNote: String? = null             // lý do khi phòng UNAVAILABLE
 )
 
-/** Dữ liệu mẫu chỉ dùng cho @Preview. Khi chạy app, danh sách lấy từ API (FacilitiesViewModel). */
-internal val previewFacilities = listOf(
-    UserFacilityUiModel(
-        id = "1",
-        name = "Phòng tự học A101",
-        category = "Study Room",
-        capacity = 30,
-        location = "Tầng 1, nhà A",
-        description = "Phòng học nhóm",
-        coverTint = Color(0xFFD6E6E8)
-    ),
-    UserFacilityUiModel(
-        id = "2",
-        name = "Hội trường B201",
-        category = "Auditorium",
-        capacity = 120,
-        location = "Tầng 2, nhà B",
-        description = "Phòng tổ chức sự kiện và kỳ thi",
-        coverTint = Color(0xFFDEE8E2),
-        teacherOnly = true
-    ),
-    UserFacilityUiModel(
-        id = "4",
-        name = "Phòng thí nghiệm C301",
-        category = "Laboratory",
-        capacity = 25,
-        location = "Tầng 3, nhà C",
-        description = "",
-        isAvailableToday = false,
-        coverTint = Color(0xFFE2E6EE),
-        teacherOnly = true,
-        statusNote = "Maintenance: Bảo trì định kỳ"
-    )
-)
-
 @Composable
 fun UserFacilitiesScreen(
     userName: String,
     bottomPadding: Dp = 0.dp,
-    uiState: FacilitiesUiState = FacilitiesUiState.Success(previewFacilities),
+    uiState: FacilitiesUiState,
     onRetry: () -> Unit = {},
     onBackClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
     onViewDetailsClick: (UserFacilityUiModel, RoomSearch?) -> Unit = { _, _ -> },
-    onCheckFreeRooms: suspend (List<String>, RoomSearch) -> FreeRoomsState = { _, _ -> FreeRoomsState.Ready(emptySet()) },
+    onCheckFreeRooms: suspend (List<String>, RoomSearch) -> FreeRoomsState,
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf(ALL_CATEGORIES) }
@@ -125,7 +89,8 @@ fun UserFacilitiesScreen(
     }
     var today by remember { mutableLongStateOf(campusDay(System.currentTimeMillis())) }
     val dayChoices = remember(today) { (0 until BOOKING_DAYS_AHEAD).map { today + it } }
-    val hourChoices = remember { (DEFAULT_OPENING_MINUTES until DEFAULT_CLOSING_MINUTES step 60).toList() }
+    // Search presets only. Actual opening hours and availability come from B01.
+    val hourChoices = remember { (7 until 21).map { it * 60 } }
     val capacityOptions = remember { listOf(ANY_CAPACITY, LARGE_CAPACITY) }
     val sortOptions = remember { listOf(FacilitySort.NAME, FacilitySort.CAPACITY) }
 
@@ -855,20 +820,6 @@ private fun UserFacilityCard(
                     )
                 }
             }
-        }
-    }
-}
-
-@Preview(showBackground = true, widthDp = 428, heightDp = 926)
-@Composable
-fun UserFacilitiesScreenPreview() {
-    MaterialTheme {
-        Scaffold(
-            bottomBar = {
-                UserBottomNavBar(selectedIndex = 1, onTabSelected = {})
-            }
-        ) { innerPadding ->
-            UserFacilitiesScreen(userName = "Nguyễn An", bottomPadding = innerPadding.calculateBottomPadding())
         }
     }
 }
