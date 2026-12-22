@@ -58,6 +58,7 @@ val start = LocalDateTime.of(date, time).atZone(zone).format(apiFormat)    // "2
 | Token hết hạn | `Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại` |
 | Token sai, bị sửa, sai secret | `Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại` |
 | User trong token không còn | `Tài khoản không còn tồn tại` |
+| Vai trò khác token hoặc email không còn được phép | `Quyền truy cập đã thay đổi, vui lòng đăng nhập lại` |
 
 Ví dụ phản hồi khi token hết hạn:
 
@@ -120,7 +121,7 @@ Backend nhận toàn bộ đề xuất, để Android không phải đổi gì:
 | Thời gian HTTP | RFC 3339 có múi giờ; phản hồi UTC `Z`, chính xác tới giây |
 | Phân trang | `page`/`limit` mặc định 1/20, tối đa 100; sai thì 400; trả `{items, page, limit, total}` |
 | JWT | 3600 giây (cấu hình được), không refresh/revoke |
-| Email | trim + lowercase, kiểm tra định dạng, tối đa 254; chưa giới hạn domain trường |
+| Email | Bỏ khoảng trắng hai đầu, chuyển thành chữ thường, kiểm tra định dạng ASCII (tối đa 254 ký tự) và đối chiếu chính xác với `ALLOWED_EMAIL_DOMAINS` nếu đã cấu hình |
 | APPROVE khi phòng UNAVAILABLE | 409 `FACILITY_UNAVAILABLE`, booking giữ PENDING để Admin từ chối |
 | PATCH phòng | Kiểm tra trạng thái cuối sau khi gộp; mở lại phòng phải gửi `unavailableReason: null` (và note nếu đang có) |
 | Cảnh báo khi ngừng phòng | `data = {facility, affectedBookings}`; booking cũ không bị đổi |
@@ -141,7 +142,7 @@ Backend nhận toàn bộ đề xuất, để Android không phải đổi gì:
 
 | Bổ sung | Lý do |
 | --- | --- |
-| `GET /api/health` (public) | Kiểm tra kết nối từ điện thoại; trả `serverTime` (UTC) để so giờ máy |
+| `GET /api/health` (public) | Trả `serverTime` (UTC), `timeZone` và `allowedEmailDomains` cho màn hình đăng nhập |
 | `GET /api/auth/me` (đã đăng nhập) | Kiểm tra token đã lưu khi mở app (mục 3.4) |
 | `DELETE /api/admin/facilities/{id}` (ADMIN) | Có trong API Catalog ("ẩn hoặc ngừng sử dụng"). **Không xóa dòng**: đặt UNAVAILABLE + OTHER + note "Ngừng sử dụng"; trả `{facility, affectedBookings}` như AD04. Gọi lại khi đã UNAVAILABLE → 200, không đổi. Mở lại bằng AD04 |
 | B03 `?date=YYYY-MM-DD` | API Catalog: "lọc status/date". Lấy booking **bắt đầu** trong ngày campus đó |
@@ -164,7 +165,7 @@ Backend nhận toàn bộ đề xuất, để Android không phải đổi gì:
 | Bước trong Workflow | Backend |
 | --- | --- |
 | Đăng ký / Đăng nhập | Chỉ còn **đăng nhập** (A02). Nhóm đã **bỏ API đăng ký**: tài khoản do nhà trường cấp |
-| Xác thực tài khoản: "Có phải tài khoản của trường?" → Không: từ chối đăng nhập, hiển thị lỗi | Đặt `ALLOWED_EMAIL_DOMAINS=<domain trường>` trong `.env`. Đăng nhập bằng email ngoài trường → **403 FORBIDDEN** "Chỉ chấp nhận tài khoản email của trường (@...)". Để trống = không giới hạn (dữ liệu mẫu dùng `example.test`). **Cần nhóm chốt domain trường** |
+| Xác thực tài khoản: "Có phải tài khoản của trường?" → Không: từ chối đăng nhập, hiển thị lỗi | Đặt `ALLOWED_EMAIL_DOMAINS=<domain trường>` trong `.env`. Đăng nhập bằng email ngoài trường → **403 FORBIDDEN** "Chỉ chấp nhận tài khoản email của trường (@...)". Để trống = không giới hạn (dữ liệu mẫu dùng `example.test`). Mỗi tên miền con cần được khai báo riêng. |
 | Phân quyền → trang chủ người dùng / trang chủ admin | Login trả `user.role`; app rẽ theo `role === "ADMIN"` |
 | Xem danh sách CSVC, tìm kiếm / lọc theo loại phòng | F01 `?type=`, `?sort=` |
 | Xem chi tiết: Tên, Loại, Vị trí, Sức chứa, Mô tả, Trạng thái | F02 |

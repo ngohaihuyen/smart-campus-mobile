@@ -1,5 +1,6 @@
 package com.example.smart_campus.data.local
 
+import com.example.smart_campus.model.normalizeAccountEmail
 import com.example.smart_campus.model.Role
 import com.example.smart_campus.model.User
 import com.example.smart_campus.model.dto.AuthResponse
@@ -29,7 +30,8 @@ internal interface SessionStorage {
 // Gson can return null fields even when the Kotlin DTO declares them non-null.
 internal fun ApiUser?.toUserOrNull(): User? {
     if (this == null || userId.isNullOrBlank() || fullName.isNullOrBlank() ||
-        email.isNullOrBlank() || createdAt.isNullOrBlank()) return null
+        createdAt.isNullOrBlank()) return null
+    val address = normalizeAccountEmail(email) ?: return null
     val role = Role.from(this.role)
     if (role == Role.UNKNOWN) return null
     val created = try {
@@ -37,7 +39,7 @@ internal fun ApiUser?.toUserOrNull(): User? {
     } catch (_: DateTimeParseException) {
         return null
     }
-    return User(userId, fullName, email, role, created)
+    return User(userId, fullName, address, role, created)
 }
 
 /** One session per process. OkHttp and the UI can call this from different threads. */

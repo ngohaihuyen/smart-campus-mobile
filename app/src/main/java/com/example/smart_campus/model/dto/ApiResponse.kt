@@ -8,5 +8,6 @@ data class ApiResponse<T>(
 )
 
 data class Health(
-    val serverTime: String? = null
+    val serverTime: String? = null,
+    val allowedEmailDomains: List<String>? = null
 )

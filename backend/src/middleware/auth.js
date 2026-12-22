@@ -1,5 +1,7 @@
 const jwt = require('jsonwebtoken');
 const pool = require('../config/db');
+const { validAccount } = require('../utils/account');
+const { toUser } = require('../utils/mappers');
 const { AppError, forbidden } = require('../utils/http');
 
 // XỬ LÝ JWT (docs/REST_API.md mục 2, mục 7)
@@ -26,10 +28,16 @@ async function requireAuth(req, res, next) {
     throw unauthorized('Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại');
   }
 
-  // Read the CURRENT user from the database (role may have changed, user may be gone)
-  const [rows] = await pool.query('SELECT user_id, full_name, role FROM users WHERE user_id = ?', [String(payload.sub)]);
-  if (rows.length === 0) throw unauthorized('Tài khoản không còn tồn tại');
-  req.user = { userId: String(rows[0].user_id), fullName: rows[0].full_name, role: rows[0].role };
+  // A role change requires a fresh login, including promotions to ADMIN.
+  const [rows] = await pool.query(
+    'SELECT user_id, full_name, email, role, created_at FROM users WHERE user_id = ?', [String(payload.sub)]
+  );
+  const user = rows[0];
+  if (!user) throw unauthorized('Tài khoản không còn tồn tại');
+  if (!validAccount(user) || user.role !== payload.role) {
+    throw unauthorized('Quyền truy cập đã thay đổi, vui lòng đăng nhập lại');
+  }
+  req.user = toUser(user);
   next();
 }
 

@@ -3,6 +3,7 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const auth = require('../controllers/auth.controller');
 const facility = require('../controllers/facility.controller');
 const booking = require('../controllers/booking.controller');
+const { allowedEmailDomains } = require('../utils/account');
 const { toApi, CAMPUS_TIME_ZONE } = require('../utils/time');
 
 // Every endpoint lives here. Contract: docs/REST_API.md (copied from the mobile repo)
@@ -15,7 +16,7 @@ const bookers = requireRole('STUDENT', 'TEACHER'); // ADMIN does not book
 router.get('/health', (req, res) => res.json({
   success: true,
   message: 'Smart Campus API is running',
-  data: { serverTime: toApi(Date.now()), timeZone: CAMPUS_TIME_ZONE },
+  data: { serverTime: toApi(Date.now()), timeZone: CAMPUS_TIME_ZONE, allowedEmailDomains },
   error: null,
 }));
 // A01 register was dropped by the team: accounts are provided by the school.

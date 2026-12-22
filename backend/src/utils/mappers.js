@@ -62,11 +62,14 @@ function toAdminBooking(row) {
 
 // Can this user create a booking in this facility right now? (ignores time slots)
 // ADMIN never books; TEACHER_ONLY rooms are for TEACHER only.
-function canBook(role, facilityRow) {
-  if (facilityRow.operational_status !== 'ACTIVE') return false;
-  if (role === 'TEACHER') return true;
+function canAccess(role, facilityRow) {
+  if (role === 'TEACHER') return ['ALL', 'TEACHER_ONLY'].includes(facilityRow.access_policy);
   if (role === 'STUDENT') return facilityRow.access_policy === 'ALL';
   return false;
 }
 
-module.exports = { toUser, toFacility, toBooking, toMyBooking, toAdminBooking, canBook };
+function canBook(role, facilityRow) {
+  return canAccess(role, facilityRow) && facilityRow.operational_status === 'ACTIVE';
+}
+
+module.exports = { canAccess, toUser, toFacility, toBooking, toMyBooking, toAdminBooking, canBook };

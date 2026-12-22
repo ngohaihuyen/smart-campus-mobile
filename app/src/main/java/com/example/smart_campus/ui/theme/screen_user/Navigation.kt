@@ -102,10 +102,16 @@ internal fun AppNavGraph(link: BookingLink?, onLinkConsumed: () -> Unit) {
 
     // Removing the signed-in graph also drops its navigation history on logout or 401.
     when (val state = session) {
-        SessionState.LoggedOut -> LoginScreen(
-            onLoginClick = vm::login,
-            isLoading = loginState is LoginUiState.Loading
-        )
+        SessionState.LoggedOut -> {
+            val domains by produceState(emptyList<String>(), vm, lifecycle) {
+                lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { value = vm.emailDomains() }
+            }
+            LoginScreen(
+                onLoginClick = vm::login,
+                allowedEmailDomains = domains,
+                isLoading = loginState is LoginUiState.Loading
+            )
+        }
         SessionState.Checking -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }

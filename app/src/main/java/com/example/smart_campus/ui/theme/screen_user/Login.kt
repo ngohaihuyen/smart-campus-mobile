@@ -31,6 +31,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+import com.example.smart_campus.model.normalizeAccountEmail
 import com.example.smart_campus.ui.theme.*
 
 @Composable
@@ -38,9 +39,11 @@ fun LoginScreen(
     onLoginClick: (email: String, password: String) -> Unit = { _, _ -> },
     onForgotPasswordClick: () -> Unit = {},
     onCreateAccountClick: () -> Unit = {},
-    isLoading: Boolean = false
+    isLoading: Boolean = false,
+    allowedEmailDomains: List<String> = emptyList()
 ) {
     var email by remember { mutableStateOf("") }
+    var emailError by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
 
@@ -117,12 +120,17 @@ fun LoginScreen(
                     //Email
                     OutlinedTextField(
                         value = email,
-                        onValueChange = { email = it },
+                        onValueChange = { email = it; emailError = false },
+                        enabled = !isLoading,
+                        isError = emailError,
+                        supportingText = if (emailError) {
+                            { Text("Enter a valid email address.") }
+                        } else null,
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Email", fontSize = 13.sp) },
                         placeholder = {
                             Text(
-                                text = "username@usth.edu.vn",
+                                text = "Enter your account email",
                                 color = TextMuted,
                                 fontSize = 14.sp
                             )
@@ -154,6 +162,7 @@ fun LoginScreen(
                     OutlinedTextField(
                         value = password,
                         onValueChange = { password = it },
+                        enabled = !isLoading,
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Password", fontSize = 13.sp) },
                         placeholder = {
@@ -229,7 +238,10 @@ fun LoginScreen(
 
                     //BUTTON LOG IN
                     Button(
-                        onClick = { onLoginClick(email, password) },
+                        onClick = {
+                            emailError = normalizeAccountEmail(email) == null
+                            if (!emailError) onLoginClick(email, password)
+                        },
                         enabled = !isLoading,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -264,7 +276,10 @@ fun LoginScreen(
 
         //Footer
         Text(
-            text = "(Use @usth.edu.vn email only)",
+            text = if (allowedEmailDomains.isEmpty()) "Use your campus account email"
+                else "Accepted domains: " + allowedEmailDomains.joinToString(", ") { "@$it" },
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 20.dp),
             color = TextMuted,
             fontSize = 12.sp
         )

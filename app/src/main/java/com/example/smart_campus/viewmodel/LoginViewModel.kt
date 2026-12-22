@@ -1,6 +1,5 @@
 package com.example.smart_campus.viewmodel
 
-import android.util.Patterns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -24,7 +23,7 @@ sealed interface LoginUiState {
 
 /**
  * View -> ViewModel -> Repository -> Retrofit -> POST /api/auth/login.
- * Kiểm tra cơ bản trên app; quy tắc đuôi email theo role do backend quyết định.
+ * Backend quyết định domain được phép và vai trò của tài khoản.
  */
 class LoginViewModel(
     private val repository: AuthRepository,
@@ -59,17 +58,12 @@ class LoginViewModel(
         }
     }
 
-    fun login(rawEmail: String, password: String) {
-        if (_uiState.value is LoginUiState.Loading) return // chống bấm nhiều lần
+    suspend fun emailDomains() = repository.emailDomains()
 
-        val email = rawEmail.trim().lowercase()
-        val inputError = when {
-            email.isEmpty() || !Patterns.EMAIL_ADDRESS.matcher(email).matches() -> "Vui lòng nhập email hợp lệ"
-            password.length < 6 -> "Mật khẩu tối thiểu 6 ký tự"
-            else -> null
-        }
-        if (inputError != null) {
-            _uiState.value = LoginUiState.Error(inputError)
+    fun login(email: String, password: String) {
+        if (_uiState.value is LoginUiState.Loading) return
+        if (password.length < 6) {
+            _uiState.value = LoginUiState.Error("Mật khẩu tối thiểu 6 ký tự")
             return
         }
 

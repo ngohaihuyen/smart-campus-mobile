@@ -59,7 +59,15 @@ khi chạy local thì lấy từ `seed.sql` (nhánh `feature/database`). Tài kh
 
 Bảng đối chiếu từng mục của file draw.io (Workflow, System Architecture, ERD, API Catalog) với code: [docs/BACKEND_NOTES.md mục 7](docs/BACKEND_NOTES.md).
 
-Chỉ cho tài khoản email của trường: đặt `ALLOWED_EMAIL_DOMAINS=<domain trường>` trong `.env`.
+## Email và quyền truy cập
+
+- Ứng dụng và API bỏ khoảng trắng ở hai đầu và chuyển email thành chữ thường. Địa chỉ dùng ký tự ASCII, tối đa 254 ký tự, tối đa 64 ký tự trước dấu @. Email sai định dạng trả HTTP 400.
+- Khi thử với tài khoản có sẵn trong `seed.sql`, giữ `ALLOWED_EMAIL_DOMAINS=` trong `.env`. Chỉ tài khoản đã có trong MySQL với mật khẩu đúng mới đăng nhập được.
+- Để giới hạn email theo trường, có thể đặt `ALLOWED_EMAIL_DOMAINS=usth.edu.vn,st.usth.edu.vn` rồi khởi động lại backend. Mỗi tên miền phải khớp chính xác, kể cả với Admin. Cấu hình này chặn tài khoản `@example.test`. Nếu danh sách sai định dạng, backend sẽ báo lỗi khi khởi động.
+- Android dùng `data.allowedEmailDomains` từ `GET /api/health` để gợi ý khi đăng nhập. Backend kiểm tra tên miền và quyền từ MySQL trên từng yêu cầu cần xác thực. Vai trò thay đổi hoặc email không còn được phép sẽ khiến API trả HTTP 401 để ứng dụng yêu cầu đăng nhập lại.
+- Sinh viên chỉ được đặt phòng `ALL`. Giảng viên được đặt cả phòng `TEACHER_ONLY`. Admin quản lý phòng và xét duyệt lịch, không đặt phòng. Thao tác vượt quyền trả HTTP 403 và giữ phiên đang đăng nhập.
+
+Chạy `npm test` trong thư mục `backend` để kiểm tra email, JWT và quyền truy cập bằng tài khoản trong bộ nhớ, không cần kết nối MySQL.
 
 ## Cấu trúc
 
@@ -75,6 +83,7 @@ src/
   utils/
     http.js                 # khuôn phản hồi {success, message, data, error}
     time.js                 # RFC 3339 <-> UTC, ngày campus (Asia/Ho_Chi_Minh)
+    account.js              # chuẩn hóa email, kiểm tra tên miền và vai trò
     validate.js             # kiểm tra body/query/ID/phân trang
     mappers.js              # dòng MySQL (snake_case) -> JSON (camelCase)
 docs/

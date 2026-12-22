@@ -2,7 +2,7 @@ const pool = require('../config/db');
 const { withTransaction } = require('../config/db');
 const { ok, AppError, badRequest } = require('../utils/http');
 const { readBody, parseId, requiredText, oneOf, readPaging, queryText } = require('../utils/validate');
-const { toMyBooking, toAdminBooking, canBook } = require('../utils/mappers');
+const { toMyBooking, toAdminBooking, canAccess, canBook } = require('../utils/mappers');
 const {
   CAMPUS_TIME_ZONE, DAY_MS, parseInstant, parseCampusDate, toSql, toApi, sqlToMs, sqlToApi,
   campusParts, parseClock, formatClock, formatCampus,
@@ -126,7 +126,7 @@ async function createBooking(req, res) {
     const [facilities] = await conn.query('SELECT * FROM facilities WHERE facility_id = ? FOR UPDATE', [facilityId]);
     const facility = facilities[0];
     if (!facility) throw facilityNotFound();
-    if (req.user.role === 'STUDENT' && facility.access_policy !== 'ALL') {
+    if (!canAccess(req.user.role, facility)) {
       throw new AppError(403, 'FACILITY_ACCESS_DENIED', 'Phòng này chỉ dành cho giảng viên');
     }
     if (facility.operational_status !== 'ACTIVE') throw facilityUnavailable();
