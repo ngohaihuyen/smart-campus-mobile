@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -35,7 +37,12 @@ fun AdminNavigation(
     modifier: Modifier = Modifier,
     startTab: AdminTab = AdminTab.HOME
 ) {
-    var page by remember(startTab) {
+    // An unsaved facility draft is local to its editor. Never reopen an edit as a new room.
+    val pageSaver = Saver<AdminPage, String>(
+        save = { if (it == AdminPage.ADD_FACILITY) AdminPage.FACILITIES.name else it.name },
+        restore = { AdminPage.valueOf(it) }
+    )
+    var page by rememberSaveable(user.id, startTab, stateSaver = pageSaver) {
         mutableStateOf(when (startTab) {
             AdminTab.HOME -> AdminPage.HOME
             AdminTab.BOOKING -> AdminPage.BOOKING
@@ -43,7 +50,7 @@ fun AdminNavigation(
             AdminTab.PROFILE -> AdminPage.PROFILE
         })
     }
-    var selectedBookingId by remember { mutableStateOf<String?>(null) }
+    var selectedBookingId by rememberSaveable(user.id) { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<Facility?>(null) }
     val scope = rememberCoroutineScope()
     val store = remember(user.id) { AdminStore(AdminRepository(RetrofitClient.apiService), scope) }
@@ -56,7 +63,7 @@ fun AdminNavigation(
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(store, lifecycle, page) {
-        if (page == AdminPage.PROFILE || page == AdminPage.ADD_FACILITY || page == AdminPage.BOOKING_HISTORY) return@LaunchedEffect
+        if (page == AdminPage.PROFILE || page == AdminPage.ADD_FACILITY) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 store.refresh()
@@ -67,7 +74,7 @@ fun AdminNavigation(
 
     fun review(id: String, reason: String?) {
         store.review(id, reason) {
-            page = AdminPage.BOOKING
+            if (page == AdminPage.BOOKING_DETAIL) page = AdminPage.BOOKING
             confirm(if (reason == null) "Booking #$id approved" else "Booking #$id declined")
         }
     }
@@ -129,8 +136,17 @@ fun AdminNavigation(
                 )
                 AdminPage.BOOKING_HISTORY -> BookingHistoryScreen(
                     admin = true,
-                    onBack = { page = AdminPage.BOOKING }
-                )
+                    bookings = current.data.bookings,
+                    onBack = { page = AdminPage.BOOKING },
+                    onRefresh = store::refresh
+                ) { entry, close ->
+                    AdminBookingDetailScreen(
+                        booking = bookings.firstOrNull { it.id == entry.bookingId },
+                        onBack = close,
+                        onApprove = { review(it, null) },
+                        onReject = ::review
+                    )
+                }
                 AdminPage.FACILITIES -> AdminFacilitiesScreen(
                     facilities = facilities,
                     onAddFacility = { editing = null; page = AdminPage.ADD_FACILITY },

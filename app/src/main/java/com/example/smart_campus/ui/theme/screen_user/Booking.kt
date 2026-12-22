@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.smart_campus.ui.BookingHistoryDetails
 import com.example.smart_campus.ui.BookingHistoryHeader
+import com.example.smart_campus.ui.BookingHistoryScreen
 import com.example.smart_campus.ui.theme.*
 import com.example.smart_campus.viewmodel.MyBookingsUiState
 
@@ -62,6 +63,7 @@ fun MyBookingsScreen(
     onBrowseFacilitiesClick: () -> Unit = {},
     onOpenFacility: (UserFacilityUiModel) -> Unit = {},
     onHistory: () -> Unit = {},
+    history: Boolean = false,
     requestedFilter: ReservationFilter? = null,
     linkedBooking: String? = null,
     onFilterConsumed: () -> Unit = {},
@@ -134,28 +136,46 @@ fun MyBookingsScreen(
         )
     }
 
+    val details: @Composable (UserReservationUiModel, () -> Unit) -> Unit = { item, close ->
+        BookingHistoryHeader("Booking Details", onBack = close, onRefresh = onRetry)
+        BookingHistoryDetails(item.booking) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                item.facility?.let { room ->
+                    TextButton(onClick = { onOpenFacility(room) }) {
+                        Text("View facility", color = TealAccent)
+                    }
+                }
+                if (item.canCancel) {
+                    TextButton(onClick = { cancelId = item.id }, enabled = cancellingId == null) {
+                        Text(if (cancellingId == item.id) "Cancelling..." else "Cancel reservation",
+                            color = Color(0xFFD92D20))
+                    }
+                }
+            }
+        }
+    }
+
+    if (history) {
+        val data = (uiState as? MyBookingsUiState.Success)?.reservations
+        BookingHistoryScreen(
+            admin = false,
+            bookings = remember(data) { data?.map { it.booking } },
+            onBack = onBackClick,
+            onRefresh = onRetry,
+            error = (uiState as? MyBookingsUiState.Error)?.message,
+            modifier = Modifier.background(TealGradientStart).statusBarsPadding().padding(bottom = bottomPadding)
+        ) { booking, close ->
+            details(reservations.first { it.id == booking.bookingId }, close)
+        }
+        return
+    }
     if (selected != null) {
         BackHandler { selectedId = null }
         Column(
             Modifier.fillMaxSize().background(TealGradientStart).statusBarsPadding()
                 .background(ScreenBgGray).padding(bottom = bottomPadding)
         ) {
-            BookingHistoryHeader("Booking Details", onBack = { selectedId = null })
-            BookingHistoryDetails(selected.booking, admin = false) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    selected.facility?.let { room ->
-                        TextButton(onClick = { onOpenFacility(room) }) {
-                            Text("View facility", color = TealAccent)
-                        }
-                    }
-                    if (selected.canCancel) {
-                        TextButton(onClick = { cancelId = selected.id }, enabled = cancellingId == null) {
-                            Text(if (cancellingId == selected.id) "Cancelling..." else "Cancel reservation",
-                                color = Color(0xFFD92D20))
-                        }
-                    }
-                }
-            }
+            details(selected) { selectedId = null }
         }
         return
     }

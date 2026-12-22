@@ -261,9 +261,10 @@ fun FacilityDetailsScreen(
                 )
         )
 
-        // LỚP 2: Chia màn hình thành 2 vùng: Vùng trên cố định + Vùng dưới chỉ cuộn Card 2
+        // Keep the date, purpose and confirmation reachable on short screens and with the IME open.
         Column(
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
         ) {
             // --- PHẦN 1: (Top Bar + Card 1 Thông tin phòng) ---
             Column(
@@ -271,7 +272,7 @@ fun FacilityDetailsScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
             ) {
-                Spacer(modifier = Modifier.height(44.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // Thanh Top Bar: Back + Tiêu đề + Pill User
                 Row(
@@ -327,7 +328,7 @@ fun FacilityDetailsScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // CARD 1: Ảnh bìa + Thông tin phòng + Tabs (Cố định, đè lên đáy Header)
+                // CARD 1: Ảnh bìa + Thông tin phòng + Tabs
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
@@ -452,8 +453,6 @@ fun FacilityDetailsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
                     .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 24.dp)
             ) {
                 Surface(
@@ -532,6 +531,40 @@ fun FacilityDetailsScreen(
                                     }
                                 }
                             }
+                        }
+
+                        // Lý do không đặt được (phòng ngừng hoạt động / chỉ giảng viên / hết giờ trống)
+                        val blockedNote = when {
+                            ready == null -> null
+                            ready.blockedReason != null -> ready.blockedReason
+                            selection == null && ready.firstSelection() != null ->
+                                "Khung giờ đã chọn không còn trống. Vui lòng chọn giờ khác."
+                            selection == null && selectedDay == dayOptions.firstOrNull() &&
+                                campusMinuteOfDay(System.currentTimeMillis()) >= ready.closeMinutes - SLOT_MINUTES ->
+                                "Hôm nay đã qua giờ bắt đầu cuối cùng. Vui lòng chọn ngày khác."
+                            selection == null -> "Ngày này không còn khung giờ trống. Vui lòng chọn ngày khác."
+                            else -> null
+                        }
+                        if (blockedNote != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Info,
+                                    contentDescription = null,
+                                    tint = Color(0xFFB45309),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = blockedNote,
+                                    color = Color(0xFFB45309),
+                                    fontSize = 12.sp
+                                )
+                            }
+                        } else if (availability is AvailabilityUiState.Ready && availability.suggestedDate) {
+                            Text(
+                                "Đã chọn ngày gần nhất còn giờ trống. Bạn có thể đổi ngày ở trên.",
+                                color = TealAccent, fontSize = 12.sp
+                            )
                         }
 
                         // 2. Start Time & End Time (giờ đã có người đặt bị làm mờ trong menu)
@@ -711,32 +744,6 @@ fun FacilityDetailsScreen(
                                 unfocusedLabelColor = TextMuted
                             )
                         )
-
-                        // Lý do không đặt được (phòng ngừng hoạt động / chỉ giảng viên / hết giờ trống)
-                        val blockedNote = when {
-                            ready == null -> null
-                            ready.blockedReason != null -> ready.blockedReason
-                            selection == null && ready.firstSelection() != null ->
-                                "Khung giờ đã chọn không còn trống. Vui lòng chọn giờ khác."
-                            selection == null -> "Không còn khung giờ trống trong ngày này, hãy chọn ngày khác"
-                            else -> null
-                        }
-                        if (blockedNote != null) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Info,
-                                    contentDescription = null,
-                                    tint = Color(0xFFB45309),
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = blockedNote,
-                                    color = Color(0xFFB45309),
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
 
                         // 6. Nút Confirm Booking -> Mở bảng xác nhận
                         Button(

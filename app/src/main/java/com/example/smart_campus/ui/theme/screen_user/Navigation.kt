@@ -30,7 +30,6 @@ import com.example.smart_campus.model.dto.Booking
 import com.example.smart_campus.notifications.BookingLink
 import com.example.smart_campus.notifications.clearBookingNotifications
 import com.example.smart_campus.notifications.rememberBookingNotifications
-import com.example.smart_campus.ui.BookingHistoryScreen
 import com.example.smart_campus.ui.admin.AdminNavigation
 import com.example.smart_campus.ui.theme.*
 import com.example.smart_campus.viewmodel.AvailabilityUiState
@@ -287,6 +286,19 @@ private fun UserMainScreen(
     onOpenFacilityDetails: (UserFacilityUiModel, RoomSearch?) -> Unit
 ) {
     val tabNavController = rememberNavController()
+    val context = LocalContext.current
+    val myBookingsViewModel: MyBookingsViewModel = viewModel(
+        key = "bookings_${user.id}",
+        factory = MyBookingsViewModel.factory(user.id, onBookingChanged)
+    )
+    val message by myBookingsViewModel.message.collectAsStateWithLifecycle()
+    LaunchedEffect(message) {
+        message?.let {
+            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+            myBookingsViewModel.onMessageShown()
+        }
+    }
+
     val navBackStackEntry by tabNavController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
@@ -405,56 +417,39 @@ private fun UserMainScreen(
                 )
             }
 
-            composable(AppRoute.BookingHistory.route) {
-                BookingHistoryScreen(
-                    admin = false,
-                    onBack = { tabNavController.popBackStack() },
-                    modifier = Modifier.padding(innerPadding)
-                )
-            }
-
-            // Lịch đặt và hủy lịch (B03, B04)
-            composable(AppRoute.Bookings.route) {
-                val context = LocalContext.current
-                val myBookingsViewModel: MyBookingsViewModel = viewModel(
-                    key = "bookings_${user.id}",
-                    factory = MyBookingsViewModel.factory(user.id, onBookingChanged)
-                )
-                val bookingsState by myBookingsViewModel.uiState.collectAsStateWithLifecycle()
-                val cancellingId by myBookingsViewModel.cancellingId.collectAsStateWithLifecycle()
-                val message by myBookingsViewModel.message.collectAsStateWithLifecycle()
-
-                // Mỗi lần mở tab: tải lại (có thể vừa đặt phòng / Admin vừa duyệt)
-                RefreshWhileVisible(myBookingsViewModel::load)
-                LaunchedEffect(message) {
-                    message?.let {
-                        Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
-                        myBookingsViewModel.onMessageShown()
-                    }
+            // Both destinations observe the same account-scoped list, including cancellations.
+            listOf(AppRoute.Bookings, AppRoute.BookingHistory).forEach { destination ->
+                composable(destination.route) {
+                    val history = destination == AppRoute.BookingHistory
+                    val bookingsState by myBookingsViewModel.uiState.collectAsStateWithLifecycle()
+                    val cancellingId by myBookingsViewModel.cancellingId.collectAsStateWithLifecycle()
+                    RefreshWhileVisible(myBookingsViewModel::load)
+                    MyBookingsScreen(
+                        userName = user.fullName,
+                        bottomPadding = innerPadding.calculateBottomPadding(),
+                        history = history,
+                        onBackClick = {
+                            if (history) tabNavController.popBackStack() else switchToTab(AppRoute.Home.route)
+                        },
+                        onProfileClick = { switchToTab(AppRoute.Profile.route) },
+                        onBrowseFacilitiesClick = { switchToTab(AppRoute.Facilities.route) },
+                        onOpenFacility = { onOpenFacilityDetails(it, null) },
+                        onHistory = ::openBookingHistory,
+                        requestedFilter = if (history) null else requestedFilter,
+                        linkedBooking = if (history) null else linkedBooking,
+                        onFilterConsumed = {
+                            requestedFilter = null
+                            if (linkedBooking != null) {
+                                myBookingsViewModel.load()
+                                onLinkConsumed()
+                            }
+                        },
+                        uiState = bookingsState,
+                        cancellingId = cancellingId,
+                        onRetry = myBookingsViewModel::load,
+                        onCancelBooking = myBookingsViewModel::cancel
+                    )
                 }
-
-                MyBookingsScreen(
-                    userName = user.fullName,
-                    bottomPadding = innerPadding.calculateBottomPadding(),
-                    onBackClick = { switchToTab(AppRoute.Home.route) },
-                    onProfileClick = { switchToTab(AppRoute.Profile.route) },
-                    onBrowseFacilitiesClick = { switchToTab(AppRoute.Facilities.route) },
-                    onOpenFacility = { onOpenFacilityDetails(it, null) },
-                    onHistory = ::openBookingHistory,
-                    requestedFilter = requestedFilter,
-                    linkedBooking = linkedBooking,
-                    onFilterConsumed = {
-                        requestedFilter = null
-                        if (linkedBooking != null) {
-                            myBookingsViewModel.load()
-                            onLinkConsumed()
-                        }
-                    },
-                    uiState = bookingsState,
-                    cancellingId = cancellingId,
-                    onRetry = myBookingsViewModel::load,
-                    onCancelBooking = myBookingsViewModel::cancel
-                )
             }
 
             // TAB 3: My Profile

@@ -10,7 +10,9 @@ import com.example.smart_campus.model.dto.TimeInterval
 import com.example.smart_campus.model.network.ApiService
 import com.example.smart_campus.ui.theme.screen_user.AppRoute
 import com.example.smart_campus.ui.theme.screen_user.SlotState
+import com.example.smart_campus.ui.theme.screen_user.dateParam
 import com.example.smart_campus.ui.theme.screen_user.daysFromCivil
+import com.example.smart_campus.ui.theme.screen_user.epochMsAt
 import com.example.smart_campus.ui.theme.screen_user.toRfc3339
 import com.google.gson.Gson
 import java.io.IOException
@@ -122,6 +124,79 @@ class RoomSearchTest {
         assertEquals("facility_details/1", details.path("1", null))
         assertEquals("facility_details/1?day=$day", details.path("1", RoomSearch(day, null)))
         assertEquals("facility_details/1?day=$day&start=540", details.path("1", search))
+    }
+
+    private fun details(
+        initial: RoomSearch? = null,
+        available: (String) -> Availability
+    ): FacilityDetailsViewModel {
+        val api = api { url ->
+            when (url.encodedPath) {
+                "/api/facilities/1" -> Facility("1", "A101", "STUDY_ROOM", "A", 30, null, "ALL", "ACTIVE",
+                    createdAt = "", updatedAt = "")
+                "/api/bookings/availability" -> available(requireNotNull(url.queryParameter("date")))
+                else -> throw IOException("Unexpected request")
+            }
+        }
+        return FacilityDetailsViewModel("1", BookingRepository(api), FacilityRepository(api),
+            initialSearch = initial, now = { epochMsAt(day, 22 * 60 + 43) })
+    }
+
+    @Test fun afterClosingSelectsFirstBookableDayAndKeepsItOnRefresh() = runBlocking {
+        val queried = mutableListOf<String>()
+        val vm = details { date ->
+            queried.add(date)
+            val free = if (date == dateParam(day + 2)) listOf(
+                TimeInterval(toRfc3339(day + 2, 480), toRfc3339(day + 2, 510))
+            ) else emptyList()
+            room.copy(date = date, freeIntervals = free)
+        }
+        vm.fetchDay()
+        assertEquals(day + 2, vm.selectedDay.value)
+        assertTrue((vm.availability.value as AvailabilityUiState.Ready).suggestedDate)
+        assertEquals(TimeSelection(480, 510), vm.selection.value)
+        vm.fetchDay()
+        assertEquals(listOf(day, day + 1, day + 2, day + 2).map(::dateParam), queried)
+    }
+
+    @Test fun neverMovesAnExplicitDateEvenWhenItIsFull() = runBlocking {
+        for (minute in listOf(null, 540)) {
+            val queried = mutableListOf<String>()
+            val vm = details(RoomSearch(day, minute)) { date ->
+                queried.add(date)
+                room.copy(date = date, freeIntervals = emptyList())
+            }
+            vm.fetchDay()
+            assertEquals(listOf(room.date), queried)
+            assertEquals(day, vm.selectedDay.value)
+            assertNull(vm.selection.value)
+        }
+    }
+
+    @Test fun noAutomaticSearchForRestrictedRoomsOrBeyondTheBookingWindow() = runBlocking {
+        for (allowed in listOf(true, false)) {
+            val queried = mutableListOf<String>()
+            val vm = details { date ->
+                queried.add(date)
+                room.copy(date = date, canBook = allowed, freeIntervals = emptyList())
+            }
+            vm.fetchDay()
+            assertEquals(if (allowed) vm.days.map(::dateParam) else listOf(room.date), queried)
+            assertEquals(day, vm.selectedDay.value)
+            assertNull(vm.selection.value)
+            assertEquals(!allowed, (vm.availability.value as AvailabilityUiState.Ready).day.blockedReason != null)
+        }
+    }
+
+    @Test fun unavailableServerDoesNotLookLikeAFullRoom() = runBlocking {
+        val vm = details { date ->
+            if (date != room.date) throw IOException("offline")
+            room.copy(freeIntervals = emptyList())
+        }
+        vm.fetchDay()
+        assertTrue(vm.availability.value is AvailabilityUiState.Error)
+        assertNull(vm.selection.value)
+        assertEquals(day, vm.selectedDay.value)
     }
 
     @Test fun detailsRefreshRoomAndInvalidateOnlyTheConflictingSelection() = runBlocking {

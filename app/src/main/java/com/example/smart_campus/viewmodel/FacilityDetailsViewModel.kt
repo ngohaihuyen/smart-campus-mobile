@@ -52,7 +52,7 @@ data class DayAvailability(
 
 sealed interface AvailabilityUiState {
     data object Loading : AvailabilityUiState
-    data class Ready(val day: DayAvailability) : AvailabilityUiState
+    data class Ready(val day: DayAvailability, val suggestedDate: Boolean = false) : AvailabilityUiState
     data class Error(val message: String) : AvailabilityUiState
 }
 
@@ -84,6 +84,8 @@ class FacilityDetailsViewModel(
     val facility = _facility.asStateFlow()
 
     private val _selectedDay = MutableStateFlow(initialSearch?.epochDay ?: days.first())
+    // Only suggest a different date when opening without a date filter.
+    private var findFirstDay = initialSearch == null
     private var requested = initialSearch?.selection
     val selectedDay: StateFlow<Long> = _selectedDay.asStateFlow()
 
@@ -102,7 +104,8 @@ class FacilityDetailsViewModel(
     private var loadJob: Job? = null
 
     fun selectDay(epochDay: Long) {
-        if (_isSubmitting.value || epochDay == _selectedDay.value) return
+        if (_isSubmitting.value || epochDay !in days || (epochDay == _selectedDay.value && !findFirstDay)) return
+        findFirstDay = false
         _selectedDay.value = epochDay
         requested = null
         _selection.value = null
@@ -114,6 +117,7 @@ class FacilityDetailsViewModel(
         val options = days
         if (_selectedDay.value !in options) {
             _selectedDay.value = options.first()
+            findFirstDay = true
             requested = null
             _selection.value = null
         }
@@ -125,13 +129,28 @@ class FacilityDetailsViewModel(
         loadJob = viewModelScope.launch { fetchDay(refreshRoom) }
     }
 
+    private suspend fun schedule(day: Long): Result<DayAvailability> =
+        repository.getAvailability(facilityId, dateParam(day)).mapCatching { it.checkedDay(facilityId, day) }
+
+    // Check days in order. Never infer availability from operating hours or skip an API error.
+    private suspend fun firstAvailable(initial: DayAvailability): Result<DayAvailability> {
+        if (initial.blockedReason != null || initial.firstSelection() != null) return Result.success(initial)
+        for (day in days) {
+            if (day <= initial.epochDay) continue
+            val next = schedule(day).getOrElse { return Result.failure(it) }
+            if (next.blockedReason != null) return schedule(initial.epochDay)
+            if (next.firstSelection() != null) return Result.success(next)
+        }
+        return Result.success(initial)
+    }
+
     internal suspend fun fetchDay(refreshRoom: Boolean = true) = coroutineScope {
         val day = _selectedDay.value
         if (readyDay()?.epochDay != day) _availability.value = AvailabilityUiState.Loading
         val roomRequest = if (refreshRoom || _facility.value == null) {
             async { rooms.getFacility(facilityId).mapCatching { it.toUiModel() } }
         } else null
-        val availability = repository.getAvailability(facilityId, dateParam(day))
+        val availability = schedule(day)
         roomRequest?.await()?.fold(
             onSuccess = { _facility.value = it },
             onFailure = {
@@ -140,12 +159,18 @@ class FacilityDetailsViewModel(
                 return@coroutineScope
             }
         )
-        availability.mapCatching { it.checkedDay(facilityId, day) }.fold(
+        val initial = availability.getOrNull()
+        val resolved = if (findFirstDay && initial != null) firstAvailable(initial) else availability
+        resolved.fold(
             onSuccess = { next ->
+                val suggested = next.epochDay != day ||
+                    (_availability.value as? AvailabilityUiState.Ready)?.suggestedDate == true
+                findFirstDay = false
+                _selectedDay.value = next.epochDay
                 val selected = next.resolveSelection(requested)
                 if (requested == null) requested = selected
                 _selection.value = selected
-                _availability.value = AvailabilityUiState.Ready(next)
+                _availability.value = AvailabilityUiState.Ready(next, suggested)
             },
             onFailure = { e ->
                 _selection.value = null

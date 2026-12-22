@@ -15,23 +15,18 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.smart_campus.model.dto.Booking
-import com.example.smart_campus.model.dto.PageResponse
-import com.example.smart_campus.model.network.RetrofitClient
 import com.example.smart_campus.ui.admin.AdminColors
 import com.example.smart_campus.ui.admin.CampusIconType
 import com.example.smart_campus.ui.admin.CampusVectorIcon
-import com.google.gson.JsonParseException
-import java.io.IOException
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
+import com.example.smart_campus.ui.theme.screen_user.DAY_MS
+import com.example.smart_campus.ui.theme.screen_user.dateShortLabel
 
 private val statusLabels = mapOf(
     "PENDING" to "Pending",
@@ -42,109 +37,138 @@ private val statusLabels = mapOf(
 private val rejectionBackground = Color(0xFFFCE8E8)
 private val rejectionText = Color(0xFF991B24)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BookingHistoryScreen(
+internal fun BookingHistoryScreen(
     admin: Boolean,
+    bookings: List<Booking>?,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+    error: String? = null,
+    detail: @Composable (Booking, () -> Unit) -> Unit
 ) {
-    var status by remember { mutableStateOf<String?>(null) }
-    var page by remember { mutableIntStateOf(1) }
-    var refresh by remember { mutableIntStateOf(0) }
+    var status by rememberSaveable { mutableStateOf<String?>(null) }
+    var day by rememberSaveable { mutableStateOf<Long?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var page by rememberSaveable { mutableIntStateOf(1) }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var filterOpen by remember { mutableStateOf(false) }
-    var selectedBooking by remember(admin) { mutableStateOf<Booking?>(null) }
-    val listState = key(status, page, refresh) { rememberLazyListState() }
-    var data by remember(admin, status, page, refresh) {
-        mutableStateOf<PageResponse<Booking>?>(null)
+    var dateOpen by remember { mutableStateOf(false) }
+    val history = remember(bookings) { bookings?.let(::BookingHistory) }
+    val result = remember(history, admin, status, day, query, page, selectedId) {
+        history?.page(admin, status, day, query, page, selectedId)
     }
-    var error by remember(admin, status, page, refresh) { mutableStateOf<String?>(null) }
+    LaunchedEffect(result?.page) { result?.let { page = it.page } }
+    val listState = key(status, day, query, result?.page) { rememberLazyListState() }
+    BackHandler(enabled = selectedId != null) { selectedId = null }
 
-    LaunchedEffect(admin, status, page, refresh) {
-        try {
-            val api = RetrofitClient.apiService
-            val response = if (admin) api.getAllBookings(status = status, page = page)
-            else api.getMyBookings(status = status, page = page)
-            val body = response.body()
-            if (response.isSuccessful && body?.data != null) {
-                data = body.data
-            } else {
-                error = when {
-                    response.isSuccessful -> "The server returned invalid booking history data."
-                    response.code() == 401 -> "Your session has expired. Please sign in again."
-                    response.code() == 403 -> "You don't have permission to view this booking history."
-                    else -> "Couldn't load booking history (HTTP ${response.code()})."
-                }
+    if (dateOpen) {
+        // Material date pickers store a calendar date as midnight UTC.
+        val picker = rememberDatePickerState(initialSelectedDateMillis = day?.times(DAY_MS))
+        DatePickerDialog(
+            onDismissRequest = { dateOpen = false },
+            confirmButton = {
+                TextButton(enabled = picker.selectedDateMillis != null, onClick = {
+                    day = picker.selectedDateMillis?.floorDiv(DAY_MS)
+                    page = 1
+                    dateOpen = false
+                }) { Text("Apply") }
+            },
+            dismissButton = {
+                TextButton(onClick = { day = null; page = 1; dateOpen = false }) { Text("Any date") }
             }
-        } catch (_: IOException) {
-            error = "Couldn't reach the server. Check your connection and try again."
-        } catch (_: JsonParseException) {
-            error = "The server returned invalid booking history data."
-        }
+        ) { DatePicker(state = picker) }
     }
 
-    val booking = selectedBooking
-    BackHandler(enabled = booking != null) { selectedBooking = null }
-
-    Column(modifier.fillMaxSize().background(AdminColors.Background)) {
-        if (booking != null) {
-            BookingHistoryHeader("Booking Details", onBack = { selectedBooking = null })
-            BookingHistoryDetails(booking, admin)
-            return@Column
+    Column(modifier.fillMaxSize().background(AdminColors.Background)) content@{
+        if (result?.selected != null) {
+            detail(result.selected) { selectedId = null }
+            return@content
         }
         BookingHistoryHeader(
             title = "Booking History",
-            subtitle = if (admin) null else "My bookings",
+            subtitle = if (admin) "All accounts" else "My bookings",
             onBack = onBack,
-            onRefresh = { page = 1; refresh++ }
+            onRefresh = onRefresh
         )
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-            Box(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+            if (error != null) {
+                Text(error, Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = onRefresh) { Text("Try again") }
+                return@Column
+            }
+            if (result == null) {
+                CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(16.dp))
+                return@Column
+            }
+            if (selectedId != null) {
+                Text("Booking no longer available.", Modifier.padding(top = 12.dp))
+                TextButton(onClick = { selectedId = null }) { Text("Back to history") }
+                return@Column
+            }
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it; page = 1 },
+                singleLine = true,
+                label = { Text(if (admin) "Room, ID, purpose or requester" else "Room, ID or purpose") },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                shape = RoundedCornerShape(12.dp)
+            )
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) {
+                    OutlinedButton(
+                        onClick = { filterOpen = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text(statusLabels[status] ?: "All statuses")
+                        Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+                    }
+                    DropdownMenu(expanded = filterOpen, onDismissRequest = { filterOpen = false }) {
+                        for (option in listOf(null) + statusLabels.keys) {
+                            DropdownMenuItem(
+                                text = { Text(statusLabels[option] ?: "All statuses") },
+                                onClick = { status = option; page = 1; filterOpen = false }
+                            )
+                        }
+                    }
+                }
                 OutlinedButton(
-                    onClick = { filterOpen = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, AdminColors.Line),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = Color.White, contentColor = AdminColors.Text
-                    )
+                    onClick = { dateOpen = true }, modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
                 ) {
-                    Text(statusLabels[status] ?: "All statuses", Modifier.weight(1f))
+                    Text(day?.let(::dateShortLabel) ?: "Any date")
                     Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
                 }
-                DropdownMenu(expanded = filterOpen, onDismissRequest = { filterOpen = false }) {
-                    for (option in listOf(null) + statusLabels.keys) {
-                        DropdownMenuItem(
-                            text = { Text(statusLabels[option] ?: "All statuses") },
-                            onClick = { status = option; page = 1; filterOpen = false }
-                        )
-                    }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(when (result.total) {
+                    0 -> "No bookings found"
+                    1 -> "1 booking"
+                    else -> "${result.total} bookings"
+                }, Modifier.weight(1f), color = AdminColors.Text, fontWeight = FontWeight.SemiBold)
+                if (status != null || day != null || query.isNotEmpty()) {
+                    TextButton(onClick = { status = null; day = null; query = ""; page = 1 }) { Text("Clear filters") }
                 }
             }
-            val result = data
-            val loadError = error
-            when {
-                loadError != null -> Text(loadError, color = MaterialTheme.colorScheme.error)
-                result == null -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
-                else -> {
-                    if (result.items.isEmpty()) Text("No bookings found.")
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        state = listState,
-                        contentPadding = PaddingValues(bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(result.items, key = { it.bookingId }) { entry ->
-                            BookingHistoryCard(entry, admin, onDetails = { selectedBooking = entry })
-                        }
-                    }
-                    if (page > 1 || result.total > result.limit) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { page-- }, enabled = page > 1) { Text("Previous") }
-                            TextButton(
-                                onClick = { page++ },
-                                enabled = result.page.toLong() * result.limit < result.total
-                            ) { Text("Next") }
-                        }
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                state = listState,
+                contentPadding = PaddingValues(vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(result.entries, key = { it.bookingId }) { entry ->
+                    BookingHistoryCard(entry, admin, onDetails = { selectedId = entry.bookingId })
+                }
+            }
+            if (result.pageCount > 1) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { page = result.page - 1 }, enabled = result.page > 1) { Text("Previous") }
+                    Text("${result.page} / ${result.pageCount}")
+                    TextButton(onClick = { page = result.page + 1 }, enabled = result.page < result.pageCount) {
+                        Text("Next")
                     }
                 }
             }
@@ -183,7 +207,7 @@ private fun BookingHistoryCard(booking: Booking, admin: Boolean, onDetails: () -
     val schedule = remember(booking.startTime, booking.endTime) { booking.schedule() }
     BookingCard {
         BookingTitle(booking)
-        BookingLine(CampusIconType.CALENDAR, schedule.date)
+        BookingLine(CampusIconType.CALENDAR, "#${booking.bookingId} · ${schedule.date}")
         BookingLine(CampusIconType.CLOCK, schedule.time)
         if (admin) BookingLine(CampusIconType.PERSON, "Booked by: ${booking.userFullName ?: booking.userId}")
         BookingLine(CampusIconType.PENCIL, "Purpose: ${booking.reason}")
@@ -203,8 +227,7 @@ private fun BookingHistoryCard(booking: Booking, admin: Boolean, onDetails: () -
 @Composable
 internal fun BookingHistoryDetails(
     booking: Booking,
-    admin: Boolean,
-    actions: (@Composable () -> Unit)? = null
+    actions: @Composable () -> Unit
 ) {
     val schedule = remember(booking.startTime, booking.endTime) { booking.schedule() }
     LazyColumn(
@@ -218,11 +241,17 @@ internal fun BookingHistoryDetails(
                 BookingDetailRow("Booking ID", booking.bookingId)
                 BookingDetailRow("Date", schedule.date)
                 BookingDetailRow("Time", schedule.time)
-                if (admin) BookingDetailRow("Booked by", booking.userFullName ?: booking.userId)
                 BookingDetailRow("Purpose", booking.reason)
             }
         }
-        booking.rejectionReason?.takeIf { it.isNotBlank() }?.let { reason ->
+        val events = booking.historyEvents()
+        if (events.isNotEmpty()) item {
+            BookingCard {
+                Text("Booking activity", color = AdminColors.Text, fontWeight = FontWeight.Bold)
+                events.forEach { (label, time) -> BookingDetailRow(label, time) }
+            }
+        }
+        booking.rejectionReason?.takeIf { booking.status == "REJECTED" && it.isNotBlank() }?.let { reason ->
             item {
                 Surface(color = rejectionBackground, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -232,7 +261,7 @@ internal fun BookingHistoryDetails(
                 }
             }
         }
-        if (actions != null) item { actions() }
+        item { actions() }
     }
 }
 
@@ -289,20 +318,4 @@ private fun BookingDetailRow(label: String, value: String) {
         Text(label, Modifier.weight(0.4f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
         Text(value, Modifier.weight(0.6f), style = MaterialTheme.typography.bodyMedium)
     }
-}
-
-private data class BookingSchedule(val date: String, val time: String)
-
-private fun Booking.schedule(): BookingSchedule {
-    val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.ROOT)
-    val start = runCatching { parser.parse(startTime) }.getOrNull()
-    val end = runCatching { parser.parse(endTime) }.getOrNull()
-    if (start == null || end == null) return BookingSchedule("—", "$startTime – $endTime")
-    fun format(date: Date, pattern: String): String = SimpleDateFormat(pattern, Locale.ENGLISH).apply {
-        timeZone = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
-    }.format(date)
-    val startDate = format(start, "dd MMM yyyy")
-    val endDate = format(end, "dd MMM yyyy")
-    val date = if (startDate == endDate) startDate else "$startDate – $endDate"
-    return BookingSchedule(date, "${format(start, "HH:mm")} – ${format(end, "HH:mm")}")
 }
