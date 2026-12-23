@@ -6,6 +6,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.smart_campus.data.repository.AuthRepository
 import com.example.smart_campus.model.network.RetrofitClient
+import com.example.smart_campus.ui.Request
+import com.example.smart_campus.ui.userMessage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,7 +65,7 @@ class LoginViewModel(
     fun login(email: String, password: String) {
         if (_uiState.value is LoginUiState.Loading) return
         if (password.length < 6) {
-            _uiState.value = LoginUiState.Error("Mật khẩu tối thiểu 6 ký tự")
+            _uiState.value = LoginUiState.Error("Use at least 6 characters.")
             return
         }
 
@@ -71,7 +73,7 @@ class LoginViewModel(
             _uiState.value = LoginUiState.Loading
             _uiState.value = repository.login(email, password).fold(
                 onSuccess = { user -> LoginUiState.Success(user.fullName) },
-                onFailure = { e -> LoginUiState.Error(e.message ?: "Đăng nhập thất bại") },
+                onFailure = { e -> LoginUiState.Error(e.userMessage(Request.LOGIN)) },
             )
         }
     }

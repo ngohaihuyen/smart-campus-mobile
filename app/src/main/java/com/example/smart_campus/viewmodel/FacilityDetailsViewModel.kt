@@ -11,6 +11,7 @@ import com.example.smart_campus.data.repository.FacilityRepository
 import com.example.smart_campus.model.dto.Availability
 import com.example.smart_campus.model.dto.Booking
 import com.example.smart_campus.model.network.RetrofitClient
+import com.example.smart_campus.ui.Request
 import com.example.smart_campus.ui.theme.screen_user.OccupiedRange
 import com.example.smart_campus.ui.theme.screen_user.SlotState
 import com.example.smart_campus.ui.theme.screen_user.TimeRange
@@ -29,6 +30,7 @@ import com.example.smart_campus.ui.theme.screen_user.toRfc3339
 import com.example.smart_campus.ui.theme.screen_user.toUiModel
 import com.example.smart_campus.ui.theme.screen_user.unavailableLabel
 import com.example.smart_campus.ui.theme.screen_user.upcomingDays
+import com.example.smart_campus.ui.userMessage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -153,7 +155,7 @@ class FacilityDetailsViewModel(
             onSuccess = { _facility.value = it },
             onFailure = {
                 _selection.value = null
-                _availability.value = AvailabilityUiState.Error(it.message ?: "Could not load room details.")
+                _availability.value = AvailabilityUiState.Error(it.userMessage(Request.DETAILS))
                 return@coroutineScope
             }
         )
@@ -172,7 +174,7 @@ class FacilityDetailsViewModel(
             },
             onFailure = { e ->
                 _selection.value = null
-                _availability.value = AvailabilityUiState.Error(e.message ?: "Không tải được lịch của phòng")
+                _availability.value = AvailabilityUiState.Error(e.userMessage(Request.SCHEDULE))
             },
         )
     }
@@ -202,11 +204,11 @@ class FacilityDetailsViewModel(
         val selection = _selection.value
         val problem = when {
             day.blockedReason != null -> day.blockedReason
-            selection == null -> "Vui lòng chọn khung giờ còn trống"
+            selection == null -> "Select an available time."
             !day.allows(selection) || epochMsAt(day.epochDay, selection.startMinute) <= now() ->
-                "Khung giờ đã thay đổi, hãy chọn lại giờ đặt"
-            reason.trim().length > 500 -> "Mục đích sử dụng tối đa 500 ký tự"
-            reason.isBlank() -> "Vui lòng nhập mục đích sử dụng phòng"
+                "The schedule changed. Choose an available time."
+            reason.trim().length > 500 -> "Use up to 500 characters."
+            reason.isBlank() -> "Enter a purpose for your booking."
             else -> null
         }
         if (problem != null) {
@@ -229,16 +231,18 @@ class FacilityDetailsViewModel(
                         parseApiTime(created.startTime) == epochMsAt(day.epochDay, selection.startMinute) &&
                         parseApiTime(created.endTime) == epochMsAt(day.epochDay, selection.endMinute)) {
                         onCreated(created)
-                        _result.value = BookingResult.Success("Đã gửi yêu cầu đặt phòng, đang chờ Admin duyệt")
+                        _result.value = BookingResult.Success("Request sent. Waiting for approval.")
                     } else {
-                        _result.value = BookingResult.Failure("Không xác nhận được lịch vừa gửi. Hãy kiểm tra My Bookings.")
+                        _result.value = BookingResult.Failure(Request.BOOK.fallback)
                         loadAvailability()
                     }
                 },
                 onFailure = { e ->
-                    _result.value = BookingResult.Failure(e.message ?: "Đặt phòng thất bại")
+                    _result.value = BookingResult.Failure(e.userMessage(Request.BOOK))
                     // Có người vừa đặt trước: tải lại để khung giờ đó hiện là đã đặt
-                    if (e is ApiException && (e.httpCode == 403 || e.httpCode == 409)) loadAvailability(refreshRoom = true)
+                    if (e is ApiException && (e.httpCode == 403 || e.httpCode == 409 || e.code == "INVALID_BOOKING_TIME")) {
+                        loadAvailability(refreshRoom = true)
+                    }
                 },
             )
             _isSubmitting.value = false
@@ -308,7 +312,7 @@ fun Availability.toDayAvailability(epochDay: Long): DayAvailability {
     }
     val blockedReason = when {
         operationalStatus != "ACTIVE" -> unavailableLabel(unavailableReason, unavailableNote)
-        !canBook -> "Phòng này chỉ dành cho giảng viên"
+        !canBook -> "Only teachers can book this facility."
         else -> null
     }
     // Không đặt được -> không có ô nào "trống" để chọn

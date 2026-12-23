@@ -8,10 +8,12 @@ import com.example.smart_campus.data.repository.BookingRepository
 import com.example.smart_campus.data.repository.FacilityRepository
 import com.example.smart_campus.model.dto.Booking
 import com.example.smart_campus.model.network.RetrofitClient
+import com.example.smart_campus.ui.Request
 import com.example.smart_campus.ui.theme.screen_user.UserReservationUiModel
 import com.example.smart_campus.ui.theme.screen_user.canCancelAt
 import com.example.smart_campus.ui.theme.screen_user.toReservation
 import com.example.smart_campus.ui.theme.screen_user.toUiModel
+import com.example.smart_campus.ui.userMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -60,7 +62,7 @@ class MyBookingsViewModel(
                 val mine = list.filter { it.userId == userId }.distinctBy { it.bookingId }
                 MyBookingsUiState.Success(mine.map { it.toReservation(facilities[it.facilityId], timestamp) })
             },
-            onFailure = { MyBookingsUiState.Error(it.message ?: "Không tải được lịch đặt") }
+            onFailure = { MyBookingsUiState.Error(it.userMessage(Request.BOOKINGS)) }
         )
     }
 
@@ -82,10 +84,10 @@ class MyBookingsViewModel(
                         val booking = if (it.id == id) updated else it.booking
                         booking.toReservation(it.facility, timestamp)
                     })
-                    _message.value = "Đã hủy lịch đặt ${target.facilityName}"
+                    _message.value = "Cancelled booking for ${target.facilityName}"
                 },
                 onFailure = {
-                    _message.value = it.message ?: "Hủy lịch thất bại"
+                    _message.value = it.userMessage(Request.CANCEL)
                     load() // An admin may have reviewed the request while the dialog was open.
                 }
             )

@@ -18,7 +18,6 @@ import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Apartment
-import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -27,12 +26,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.smart_campus.ui.CampusDialog
+import com.example.smart_campus.ui.RetryPanel
 import com.example.smart_campus.ui.theme.*
 import com.example.smart_campus.viewmodel.AvailabilityUiState
 import com.example.smart_campus.viewmodel.DayAvailability
@@ -93,6 +95,14 @@ fun FacilityDetailsScreen(
     val currentEndTime = selection?.let { clockLabel(it.endMinute) } ?: "--:--"
     val totalDurationText = selection?.let { durationLabel(it.endMinute - it.startMinute) } ?: "—"
     var reason by rememberSaveable { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    var showPurposeError by rememberSaveable { mutableStateOf(false) }
+    val purpose = reason.trim()
+    val purposeError = when {
+        purpose.length > 500 -> "Use up to 500 characters."
+        showPurposeError && purpose.isEmpty() -> "Enter a purpose for your booking."
+        else -> null
+    }
     val canConfirm = ready != null && ready.epochDay == selectedDay && ready.blockedReason == null &&
         selection != null && !isSubmitting
 
@@ -127,119 +137,29 @@ fun FacilityDetailsScreen(
             }
     }
 
-    // BẢNG XÁC NHẬN ĐẶT PHÒNG (Hiện lên khi bấm nút Confirm Booking)
-    if (showConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { showConfirmDialog = false },
-            containerColor = Color.White,
-            shape = RoundedCornerShape(22.dp),
-            icon = {
-                Box(
-                    modifier = Modifier
-                        .size(50.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFE6F2F3)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.EventAvailable,
-                        contentDescription = "Confirm Booking",
-                        tint = TealAccent,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
+    if (showConfirmDialog && canConfirm) {
+        CampusDialog(
+            title = "Confirm Booking",
+            confirmLabel = "Confirm",
+            onDismiss = { showConfirmDialog = false },
+            onConfirm = {
+                showConfirmDialog = false
+                onConfirmBookingClick(purpose)
             },
-            title = {
-                Text(
-                    text = "Confirm Booking",
-                    color = TextNavyDark,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "Please review your reservation details before confirming:",
-                        color = TextMuted,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    // Khung tóm tắt thông tin trong bảng xác nhận
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFF8FAFC))
-                            .border(1.dp, Color(0xFFEAECF0), RoundedCornerShape(12.dp))
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        SummaryDetailRow(
-                            label = "Facility:",
-                            value = facilityName
-                        )
-                        SummaryDetailRow(
-                            label = "Date:",
-                            value = dateShortText
-                        )
-                        SummaryDetailRow(
-                            label = "Time slot:",
-                            value = "$currentStartTime – $currentEndTime"
-                        )
-                        SummaryDetailRow(
-                            label = "Duration:",
-                            value = totalDurationText,
-                            valueColor = TealAccent
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = canConfirm,
-                    onClick = {
-                        showConfirmDialog = false
-                        onConfirmBookingClick(reason)
-                    },
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = NavyPrimary,
-                        contentColor = Color.White
-                    ),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)
-                ) {
-                    Text(
-                        text = "Confirm",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            },
-            dismissButton = {
-                OutlinedButton(
-                    onClick = { showConfirmDialog = false },
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, BorderGray),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)
-                ) {
-                    Text(
-                        text = "Cancel",
-                        color = TextNavyDark,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+            confirmEnabled = purpose.length in 1..500
+        ) {
+            Text("Your request will be sent for admin approval.")
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFF8FAFC)).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SummaryDetailRow("Facility", facilityName)
+                SummaryDetailRow("Date", dateShortText)
+                SummaryDetailRow("Time slot", "$currentStartTime – $currentEndTime")
+                SummaryDetailRow("Duration", totalDurationText, TealAccent)
+                SummaryDetailRow("Purpose", purpose)
             }
-        )
+        }
     }
 
     Box(
@@ -537,11 +457,11 @@ fun FacilityDetailsScreen(
                             ready == null -> null
                             ready.blockedReason != null -> ready.blockedReason
                             selection == null && ready.firstSelection() != null ->
-                                "Khung giờ đã chọn không còn trống. Vui lòng chọn giờ khác."
+                                "This time is no longer available. Choose another time."
                             selection == null && selectedDay == dayOptions.firstOrNull() &&
                                 campusMinuteOfDay(System.currentTimeMillis()) >= ready.closeMinutes - SLOT_MINUTES ->
-                                "Hôm nay đã qua giờ bắt đầu cuối cùng. Vui lòng chọn ngày khác."
-                            selection == null -> "Ngày này không còn khung giờ trống. Vui lòng chọn ngày khác."
+                                "No more start times today. Choose a later date."
+                            selection == null -> "No times available on this date. Choose another date."
                             else -> null
                         }
                         if (blockedNote != null) {
@@ -561,7 +481,7 @@ fun FacilityDetailsScreen(
                             }
                         } else if (availability is AvailabilityUiState.Ready && availability.suggestedDate) {
                             Text(
-                                "Đã chọn ngày gần nhất còn giờ trống. Bạn có thể đổi ngày ở trên.",
+                                "Next available date selected. You can change it above.",
                                 color = TealAccent, fontSize = 12.sp
                             )
                         }
@@ -619,21 +539,7 @@ fun FacilityDetailsScreen(
                                     trackColor = Color(0xFFE6F2F3)
                                 )
 
-                                is AvailabilityUiState.Error -> Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = availability.message,
-                                        color = Color(0xFFD92D20),
-                                        fontSize = 12.sp,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    TextButton(onClick = onRetry) {
-                                        Text("Try again", color = TealAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
+                                is AvailabilityUiState.Error -> RetryPanel(availability.message, onRetry)
 
                                 is AvailabilityUiState.Ready -> Row(
                                     modifier = Modifier
@@ -729,7 +635,12 @@ fun FacilityDetailsScreen(
                         // 5. Mục đích sử dụng (backend bắt buộc "reason")
                         OutlinedTextField(
                             value = reason,
-                            onValueChange = { if (it.length <= 500) reason = it },
+                            onValueChange = { reason = it },
+                            enabled = !isSubmitting,
+                            isError = purposeError != null,
+                            supportingText = {
+                                Text(purposeError ?: (purpose.length.toString() + " / 500"))
+                            },
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("Purpose", fontSize = 12.sp) },
                             placeholder = { Text("Enter the purpose of your booking", color = TextMuted, fontSize = 12.sp) },
@@ -746,7 +657,11 @@ fun FacilityDetailsScreen(
 
                         // 6. Nút Confirm Booking -> Mở bảng xác nhận
                         Button(
-                            onClick = { showConfirmDialog = true },
+                            onClick = {
+                                focus.clearFocus()
+                                showPurposeError = true
+                                showConfirmDialog = purpose.length in 1..500
+                            },
                             enabled = canConfirm,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -925,6 +840,8 @@ private fun SummaryDetailRow(
         )
         Text(
             text = value,
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
+            textAlign = TextAlign.End,
             color = valueColor,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold

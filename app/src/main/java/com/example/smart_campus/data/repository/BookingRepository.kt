@@ -8,8 +8,8 @@ import com.example.smart_campus.model.dto.isExpectedPage
 import com.example.smart_campus.model.network.ApiService
 import com.example.smart_campus.model.network.RetrofitClient
 import com.google.gson.JsonParseException
-import retrofit2.Response
 import java.io.IOException
+import retrofit2.Response
 
 /**
  * Đặt / hủy lịch với backend (docs/REST_API.md):
@@ -63,7 +63,7 @@ class BookingRepository(private val api: ApiService) {
                 Result.failure(ApiException(response.code(), error?.error?.code, message))
             }
         } catch (e: IOException) {
-            Result.failure(ApiException(null, null, FacilityRepository.CONNECTION_ERROR))
+            Result.failure(ApiException(null, null, FacilityRepository.CONNECTION_ERROR, e))
         } catch (e: JsonParseException) {
             Result.failure(ApiException(null, null, "Dữ liệu server trả về không đúng định dạng"))
         }

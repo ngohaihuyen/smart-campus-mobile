@@ -1,11 +1,7 @@
 package com.example.smart_campus.ui.theme.screen_user
 
 import android.widget.Toast
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.NotificationsActive
@@ -13,7 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.Dp
@@ -24,6 +19,7 @@ import com.example.smart_campus.notifications.bookingUpdatesEnabled
 import com.example.smart_campus.notifications.openBookingSettings
 import com.example.smart_campus.notifications.testBookingChannel
 import com.example.smart_campus.ui.AccountProfile
+import com.example.smart_campus.ui.CampusDialog
 import com.example.smart_campus.ui.ProfileCard
 import com.example.smart_campus.ui.ProfileRow
 import com.example.smart_campus.ui.theme.*
@@ -47,23 +43,15 @@ fun UserProfileScreen(
         }
     }
     if (showRules) {
-        AlertDialog(
-            onDismissRequest = { showRules = false },
-            containerColor = Color.White,
-            title = { Text("Campus Booking Rules", color = TextNavyDark) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("1. Choose a future time within campus hours. Requests need admin approval.", color = TextNavyDark)
-                    Text("2. You can cancel pending requests and approved bookings that have not started.", color = TextNavyDark)
-                    Text("3. Keep classrooms and laboratories clean after use.", color = TextNavyDark)
-                }
-            },
-            confirmButton = {
-                Button(onClick = { showRules = false }, colors = ButtonDefaults.buttonColors(containerColor = TealAccent)) {
-                    Text("Got It", color = Color.White)
-                }
-            }
-        )
+        CampusDialog(
+            title = "Campus Booking Rules", confirmLabel = "Got It",
+            onDismiss = { showRules = false }, onConfirm = { showRules = false },
+            dismissLabel = null, confirmColor = TealAccent
+        ) {
+            Text("1. Choose a future time within campus hours. Requests need admin approval.", color = TextNavyDark)
+            Text("2. You can cancel pending requests and approved bookings that have not started.", color = TextNavyDark)
+            Text("3. Keep classrooms and laboratories clean after use.", color = TextNavyDark)
+        }
     }
 }
 

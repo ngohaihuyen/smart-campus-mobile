@@ -94,8 +94,7 @@ internal fun BookingHistoryScreen(
         )
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
             if (error != null) {
-                Text(error, Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = onRefresh) { Text("Try again") }
+                RetryPanel(error, onRefresh, Modifier.padding(top = 12.dp), if (admin) AdminColors.Blue else AdminColors.Teal)
                 return@Column
             }
             if (result == null) {

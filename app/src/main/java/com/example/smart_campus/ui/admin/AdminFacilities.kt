@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.smart_campus.ui.CampusDialog
 import com.example.smart_campus.ui.theme.screen_user.facilityTypeLabel
 
 @Composable
@@ -27,7 +28,7 @@ fun AdminFacilitiesScreen(
     onEditFacility: (AdminFacility) -> Unit = {},
     onDeactivate: (String) -> Unit = {}
 ) {
-    var closing by remember { mutableStateOf<AdminFacility?>(null) }
+    var closingId by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("All Categories") }
     var status by remember { mutableStateOf("All Statuses") }
@@ -92,21 +93,32 @@ fun AdminFacilitiesScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (displayed.isEmpty()) item {
-                Text("No facilities found", modifier = Modifier.padding(16.dp), color = AdminColors.Muted)
+                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (facilities.isEmpty()) "No facilities yet" else "No facilities match your filters",
+                        color = AdminColors.Muted)
+                    if (facilities.isNotEmpty()) TextButton(onClick = {
+                        query = ""
+                        category = "All Categories"
+                        status = "All Statuses"
+                    }) { Text("Clear filters", color = AdminColors.Blue) }
+                }
             }
             items(displayed, key = { it.id }) { facility ->
-                FacilityFigmaCard(facility = facility, onEdit = { onEditFacility(facility) }, onClose = { closing = facility })
+                FacilityFigmaCard(facility = facility, onEdit = { onEditFacility(facility) }, onClose = { closingId = facility.id })
             }
         }
     }
-    closing?.let { room ->
-        AlertDialog(
-            onDismissRequest = { closing = null },
-            title = { Text("Mark facility unavailable?") },
-            text = { Text("${room.name} will stop accepting new bookings. Existing bookings will be kept. You can reopen it in Edit.") },
-            confirmButton = { TextButton(onClick = { closing = null; onDeactivate(room.id) }) { Text("Close facility") } },
-            dismissButton = { TextButton(onClick = { closing = null }) { Text("Cancel") } }
-        )
+    facilities.firstOrNull { it.id == closingId && it.operationalStatus == FacilityStatus.ACTIVE }?.let { room ->
+        CampusDialog(
+            title = "Mark facility unavailable?",
+            confirmLabel = "Close facility",
+            confirmColor = AdminColors.Red,
+            onDismiss = { closingId = null },
+            onConfirm = { closingId = null; onDeactivate(room.id) }
+        ) {
+            Text(room.name, color = AdminColors.Text, fontWeight = FontWeight.Bold)
+            Text("New bookings will stop. Existing bookings will be kept. You can reopen this facility in Edit.")
+        }
     }
 }
 

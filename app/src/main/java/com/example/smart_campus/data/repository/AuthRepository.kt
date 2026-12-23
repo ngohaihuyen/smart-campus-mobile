@@ -2,10 +2,10 @@ package com.example.smart_campus.data.repository
 
 import com.example.smart_campus.data.local.SessionManager
 import com.example.smart_campus.model.User
-import com.example.smart_campus.model.normalizeAccountEmail
 import com.example.smart_campus.model.dto.LoginRequest
 import com.example.smart_campus.model.network.ApiService
 import com.example.smart_campus.model.network.RetrofitClient
+import com.example.smart_campus.model.normalizeAccountEmail
 import com.google.gson.JsonParseException
 import java.io.IOException
 
@@ -66,7 +66,7 @@ class AuthRepository(
                 Result.failure(ApiException(response.code(), error?.error?.code, message))
             }
         } catch (e: IOException) {
-            Result.failure(ApiException(null, null, FacilityRepository.CONNECTION_ERROR))
+            Result.failure(ApiException(null, null, FacilityRepository.CONNECTION_ERROR, e))
         } catch (e: JsonParseException) {
             Result.failure(ApiException(null, null, "Dữ liệu server trả về không đúng định dạng"))
         }

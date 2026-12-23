@@ -68,10 +68,10 @@ private fun AdminBookingDetailPreview() {
 }
 
 @Preview(name = "Approval confirmation", showBackground = true)
-@Composable private fun ApprovePreview() { MaterialTheme { AdminApproveDialog({}, {}, "BK-0148") } }
+@Composable private fun ApprovePreview() { MaterialTheme { AdminApproveDialog({}, {}, exampleBookings().first()) } }
 
 @Preview(name = "Reject reason", showBackground = true)
-@Composable private fun RejectPreview() { MaterialTheme { AdminRejectDialog({}, {}) } }
+@Composable private fun RejectPreview() { MaterialTheme { AdminRejectDialog({}, {}, exampleBookings().first()) } }
 
 @Preview(name = "Admin Facilities", widthDp = 390, heightDp = 844, showBackground = true)
 @Composable

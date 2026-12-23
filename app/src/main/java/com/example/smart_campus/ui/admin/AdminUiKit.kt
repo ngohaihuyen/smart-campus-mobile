@@ -1,15 +1,14 @@
 package com.example.smart_campus.ui.admin
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,7 +23,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,7 +36,7 @@ internal object AdminColors {
     val Blue = Color(0xFF2861EF)
     val Background = Color(0xFFF3F5F7)
     val Text = Color(0xFF192638)
-    val Muted = Color(0xFF7E8B9D)
+    val Muted = Color(0xFF58677D)
     val Amber = Color(0xFFD08A16)
     val Green = Color(0xFF15966D)
     val Red = Color(0xFFD04F5C)
@@ -258,7 +259,7 @@ internal fun AdminBottomBar(selected: AdminTab, onSelect: (AdminTab) -> Unit) {
             )
             items.forEach { (tab, label, symbol) ->
                 val active = selected == tab
-                val tint = if (active) AdminColors.Blue else Color(0xFF99A7B8)
+                val tint = if (active) AdminColors.Blue else AdminColors.Muted
                 Column(
                     modifier = Modifier.weight(1f).fillMaxHeight().clickable { onSelect(tab) }.padding(top = 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -322,7 +323,8 @@ internal fun FilledPrimaryButton(label: String, onClick: () -> Unit, modifier: M
 internal fun LabelValue(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, color = AdminColors.Muted, fontSize = 11.sp)
-        Text(value, color = AdminColors.Text, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        Text(value, Modifier.weight(1f).padding(start = 12.dp), textAlign = TextAlign.End,
+            color = AdminColors.Text, fontSize = 11.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -413,7 +415,7 @@ internal fun CompactInput(
                 keyboardOptions = keyboardOptions,
                 decorationBox = { innerField ->
                     Box(contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart) {
-                        if (value.isEmpty()) Text(placeholder, color = Color(0xFF9EAABA),
+                        if (value.isEmpty()) Text(placeholder, color = AdminColors.Muted,
                             fontSize = 11.sp, lineHeight = 15.sp)
                         innerField()
                     }

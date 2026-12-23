@@ -6,8 +6,10 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.smart_campus.data.repository.FacilityRepository
 import com.example.smart_campus.model.network.RetrofitClient
+import com.example.smart_campus.ui.Request
 import com.example.smart_campus.ui.theme.screen_user.UserFacilityUiModel
 import com.example.smart_campus.ui.theme.screen_user.toUiModel
+import com.example.smart_campus.ui.userMessage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,7 +42,7 @@ class FacilitiesViewModel(
             if (_uiState.value !is FacilitiesUiState.Success) _uiState.value = FacilitiesUiState.Loading
             _uiState.value = repository.getAllFacilities().fold(
                 onSuccess = { list -> FacilitiesUiState.Success(list.map { it.toUiModel() }) },
-                onFailure = { e -> FacilitiesUiState.Error(e.message ?: "Không tải được danh sách phòng") },
+                onFailure = { e -> FacilitiesUiState.Error(e.userMessage(Request.FACILITIES)) },
             )
         }
     }

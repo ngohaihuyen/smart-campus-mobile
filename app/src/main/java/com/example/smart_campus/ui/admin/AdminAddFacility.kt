@@ -3,19 +3,22 @@ package com.example.smart_campus.ui.admin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.smart_campus.ui.theme.screen_user.facilityTypeLabel
+
+private fun String.trimmedLength() = trim().let { it.codePointCount(0, it.length) }
 
 private val roomTypes = listOf("STUDY_ROOM", "AUDITORIUM", "LAB", "LECTURE_HALL", "MEETING_ROOM", "COMPUTER_LAB", "PHYSICS_LAB")
     .associateBy(::facilityTypeLabel)
@@ -36,14 +39,25 @@ fun AdminAddFacilityScreen(
     var unavailableReason by remember(initialFacility?.id) { mutableStateOf(initialFacility?.unavailableReason ?: "MAINTENANCE") }
     var unavailableNote by remember(initialFacility?.id) { mutableStateOf(initialFacility?.unavailableNote.orEmpty()) }
     var policy by remember(initialFacility?.id) { mutableStateOf(initialFacility?.accessPolicy ?: AccessPolicy.ALL) }
-    var showError by remember { mutableStateOf(false) }
+    var showError by remember(initialFacility?.id) { mutableStateOf(false) }
     var showSaveConfirm by remember { mutableStateOf(false) }
     val capacityInt = capacity.toIntOrNull()
-    val valid = name.isNotBlank() && type.isNotBlank() && location.isNotBlank() &&
-        capacityInt != null && capacityInt > 0 &&
-        (active || unavailableReason != "OTHER" || unavailableNote.isNotBlank())
+    val focus = LocalFocusManager.current
+    val validationError = when {
+        name.isBlank() -> "Enter a facility name."
+        name.trimmedLength() > 150 -> "Use up to 150 characters for the facility name."
+        type.isBlank() -> "Select a category."
+        capacityInt == null || capacityInt <= 0 -> "Enter a positive whole number for capacity."
+        location.isBlank() -> "Enter a location."
+        location.trimmedLength() > 255 -> "Use up to 255 characters for the location."
+        description.trim().toByteArray().size > 65535 -> "Shorten the facility description."
+        !active && unavailableReason == "OTHER" && unavailableNote.isBlank() -> "Explain why this facility is unavailable."
+        !active && unavailableNote.trimmedLength() > 255 ->
+            "Use up to 255 characters for the reason note."
+        else -> null
+    }
 
-    Column(modifier.fillMaxSize().background(AdminColors.Teal)) {
+    Column(modifier.fillMaxSize().background(AdminColors.Teal).imePadding()) {
         AdminCompactHeader(
             title = if (initialFacility == null) "Add New Facility" else "Edit Facility",
             onBack = onBack
@@ -72,7 +86,7 @@ fun AdminAddFacilityScreen(
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             FacilityFieldLabel("Capacity")
-                            CompactInput(capacity, { capacity = it.filter(Char::isDigit) }, "People",
+                            CompactInput(capacity, { capacity = it }, "People",
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                         }
                     }
@@ -105,8 +119,10 @@ fun AdminAddFacilityScreen(
                         FacilityFieldLabel(if (unavailableReason == "OTHER") "Reason note (required)" else "Reason note")
                         CompactInput(unavailableNote, { unavailableNote = it }, "Why is this facility unavailable?")
                     }
-                    if (showError && !valid) Text("Please fill in required fields and a valid capacity.",
-                        color = AdminColors.Red, fontSize = 11.sp)
+                }
+                if (showError && validationError != null) {
+                    Text(validationError, Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                        color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
                 }
                 HorizontalDivider(color = Color(0xFFF0F2F5))
                 Row(
@@ -119,7 +135,8 @@ fun AdminAddFacilityScreen(
                         contentPadding = PaddingValues(0.dp)) { Text("Cancel", fontSize = 12.sp) }
                     Button(onClick = {
                         showError = true
-                        if (valid) showSaveConfirm = true
+                        focus.clearFocus()
+                        if (validationError == null) showSaveConfirm = true
                     }, modifier = Modifier.weight(1f).height(42.dp),
                         shape = RoundedCornerShape(25.dp),
                         contentPadding = PaddingValues(0.dp),
@@ -129,15 +146,15 @@ fun AdminAddFacilityScreen(
             }
         }
     }
-    if (showSaveConfirm) {
-        AdminSaveFacilityDialog(isEditing = initialFacility != null,
+    if (showSaveConfirm && validationError == null && capacityInt != null) {
+        AdminSaveFacilityDialog(isEditing = initialFacility != null, name = name.trim(), active = active,
             onDismiss = { showSaveConfirm = false }, onConfirm = {
                 showSaveConfirm = false
                 onSave(
                     AdminFacility(
                         id = initialFacility?.id.orEmpty(),
                         name = name.trim(), type = type.trim(), location = location.trim(),
-                        capacity = capacityInt ?: 0, description = description.trim(),
+                        capacity = capacityInt, description = description.trim(),
                         accessPolicy = policy,
                         operationalStatus = if (active) FacilityStatus.ACTIVE else FacilityStatus.UNAVAILABLE,
                         unavailableReason = if (active) null else unavailableReason,

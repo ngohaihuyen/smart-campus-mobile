@@ -3,8 +3,8 @@ package com.example.smart_campus.ui.admin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -82,12 +82,12 @@ fun AdminBookingDetailScreen(
         }
     }
     if (showApprove && booking?.status == BookingStatus.PENDING && !booking.roomUnavailable) {
-        AdminApproveDialog(bookingId = booking.id, onDismiss = { showApprove = false }, onConfirm = {
+        AdminApproveDialog(booking = booking, onDismiss = { showApprove = false }, onConfirm = {
             onApprove(booking.id); showApprove = false
         })
     }
     if (showReject && booking?.status == BookingStatus.PENDING) {
-        AdminRejectDialog(onDismiss = { showReject = false }, onConfirm = { reason ->
+        AdminRejectDialog(booking = booking, onDismiss = { showReject = false }, onConfirm = { reason ->
             onReject(booking.id, reason); showReject = false
         })
     }

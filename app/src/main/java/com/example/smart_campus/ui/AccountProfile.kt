@@ -161,25 +161,17 @@ private fun LogoutButton(userId: String, onLogout: () -> Unit) {
         Text("LOG OUT", fontWeight = FontWeight.Bold)
     }
     if (confirming) {
-        AlertDialog(
-            onDismissRequest = { confirming = false },
-            containerColor = Color.White,
-            title = { Text("Log out?", color = TextNavyDark) },
-            text = { Text("You’ll need to sign in again to use Smart Campus on this device.", color = TextMuted) },
-            dismissButton = {
-                TextButton(onClick = { confirming = false }) { Text("Cancel", color = TealGradientStart) }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (confirming) {
-                            confirming = false
-                            onLogout()
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = red)
-                ) { Text("Log out", color = Color.White) }
+        CampusDialog(
+            title = "Log out?",
+            confirmLabel = "Log out",
+            confirmColor = red,
+            onDismiss = { confirming = false },
+            onConfirm = {
+                if (confirming) {
+                    confirming = false
+                    onLogout()
+                }
             }
-        )
+        ) { Text("You’ll need to sign in again to use Smart Campus on this device.") }
     }
 }

@@ -7,7 +7,8 @@ import com.example.smart_campus.data.repository.AdminData
 import com.example.smart_campus.data.repository.AdminRepository
 import com.example.smart_campus.model.dto.Facility
 import com.example.smart_campus.model.dto.FacilityMutationResponse
-import java.io.IOException
+import com.example.smart_campus.ui.Request
+import com.example.smart_campus.ui.userMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -41,7 +42,7 @@ internal class AdminStore(private val repository: AdminRepository, private val s
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                loadError = e.displayMessage()
+                loadError = e.userMessage(Request.ADMIN)
             }
         }
     }
@@ -85,16 +86,11 @@ internal class AdminStore(private val repository: AdminRepository, private val s
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                notice = "Could not confirm changes" to e.displayMessage()
+                notice = "Could not confirm changes" to e.userMessage(Request.SAVE)
             } finally {
                 saving = false
                 refresh()
             }
         }
-    }
-
-    private fun Exception.displayMessage() = when (this) {
-        is IOException -> "Cannot reach the server. Check your connection and refresh."
-        else -> message ?: "Invalid server response. Please refresh."
     }
 }

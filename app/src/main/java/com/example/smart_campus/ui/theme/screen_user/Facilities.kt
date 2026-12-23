@@ -6,8 +6,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.LocationOn
@@ -27,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.example.smart_campus.ui.RetryPanel
 import com.example.smart_campus.ui.theme.*
 import com.example.smart_campus.viewmodel.FacilitiesUiState
 import com.example.smart_campus.viewmodel.FreeRoomsState
@@ -66,6 +70,7 @@ fun UserFacilitiesScreen(
     onViewDetailsClick: (UserFacilityUiModel, RoomSearch?) -> Unit = { _, _ -> },
     onCheckFreeRooms: suspend (List<String>, RoomSearch) -> FreeRoomsState,
 ) {
+    val focus = LocalFocusManager.current
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf(ALL_CATEGORIES) }
     var selectedCapacity by rememberSaveable { mutableStateOf(ANY_CAPACITY) }
@@ -135,12 +140,14 @@ fun UserFacilitiesScreen(
         )
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(ScreenBgGray)
             .padding(bottom = bottomPadding)
     ) {
+        // Leave space for the results and retry action even with a large font or a short display.
+        val headerLimit = maxHeight * 0.72f
         // LỚP 1: Header Gradient bo cong 2 góc dưới
         Box(
             modifier = Modifier
@@ -162,10 +169,12 @@ fun UserFacilitiesScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = headerLimit)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Spacer(modifier = Modifier.height(44.dp))
+                Spacer(Modifier.statusBarsPadding().height(16.dp))
 
                 // Hàng trên cùng: Nút Back bên trái + Pill User bên phải
                 Row(
@@ -315,20 +324,15 @@ fun UserFacilitiesScreen(
                                 onSelect = { index -> selectedStartMinute = if (index == 0) null else hourChoices[index - 1] }
                             )
                         }
-                        if (freeRoomsState is FreeRoomsState.Error) {
-                            Text(
-                                text = freeRoomsState.message,
-                                color = Color(0xFFD92D20),
-                                fontSize = 11.sp
-                            )
-                        } else if (freeRoomsState is FreeRoomsState.Ready && freeRoomsState.failedCount > 0) {
+                        if (freeRoomsState is FreeRoomsState.Ready && freeRoomsState.failedCount > 0) {
                             Text("Could not check ${freeRoomsState.failedCount} facilities. Apply filters to retry.", color = TextMuted, fontSize = 11.sp)
                         } else if (selectedDay == null && selectedStartMinute != null) {
-                            Text(text = "Chọn thêm ngày để ẩn các phòng đã có người đặt", color = TextMuted, fontSize = 11.sp)
+                            Text(text = "Choose a date to check which rooms are free.", color = TextMuted, fontSize = 11.sp)
                         }
 
                         Button(
                             onClick = {
+                                focus.clearFocus()
                                 appliedQuery = searchQuery.trim()
                                 if (search != null) retry++
                             },
@@ -447,27 +451,14 @@ fun UserFacilitiesScreen(
                 }
 
                 is FacilitiesUiState.Error -> FacilitiesMessage(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = uiState.message,
-                        color = TextNavyDark,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Button(
-                        onClick = onRetry,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary, contentColor = Color.White)
-                    ) {
-                        Text(text = "Try again", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
+                    RetryPanel(uiState.message, onRetry)
                 }
 
                 is FacilitiesUiState.Success -> if (freeRoomsState is FreeRoomsState.Checking) {
                     FacilitiesMessage(modifier = Modifier.weight(1f)) { CircularProgressIndicator(color = TealAccent) }
                 } else if (freeRoomsState is FreeRoomsState.Error) {
                     FacilitiesMessage(modifier = Modifier.weight(1f)) {
-                        TextButton(onClick = { retry++ }) { Text("Try again") }
+                        RetryPanel(freeRoomsState.message, { retry++ })
                     }
                 } else if (filteredFacilities.isEmpty()) {
                     FacilitiesMessage(modifier = Modifier.weight(1f)) {
@@ -477,6 +468,18 @@ fun UserFacilitiesScreen(
                             fontSize = 13.sp,
                             textAlign = TextAlign.Center
                         )
+                        if (allFacilities.isNotEmpty()) {
+                            TextButton(onClick = {
+                                searchQuery = ""
+                                appliedQuery = ""
+                                selectedCategory = ALL_CATEGORIES
+                                selectedLocation = ALL_LOCATIONS
+                                selectedCapacity = ANY_CAPACITY
+                                activeOnly = false
+                                selectedDay = null
+                                selectedStartMinute = null
+                            }) { Text("Clear filters") }
+                        }
                     }
                 } else {
                     LazyColumn(
@@ -531,7 +534,7 @@ private fun FacilitiesMessage(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 32.dp),
+            .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         content = content

@@ -6,11 +6,16 @@ import com.example.smart_campus.model.dto.isExpectedPage
 import com.example.smart_campus.model.network.ApiService
 import com.example.smart_campus.model.network.RetrofitClient
 import com.google.gson.JsonParseException
-import retrofit2.Response
 import java.io.IOException
+import retrofit2.Response
 
 /** Lỗi khi gọi API. [httpCode] = null khi không tới được server; [code] = error.code của backend (vd "UNAUTHORIZED"). */
-class ApiException(val httpCode: Int?, val code: String?, message: String) : Exception(message)
+class ApiException(
+    val httpCode: Int?,
+    val code: String?,
+    message: String,
+    cause: Throwable? = null
+) : Exception(message, cause)
 
 /**
  * Lấy danh sách phòng từ backend: F01 danh sách, F02 chi tiết theo ID (docs/REST_API.md).
@@ -34,7 +39,7 @@ class FacilityRepository(private val api: ApiService) {
                 page++
             }
         } catch (e: IOException) {
-            return Result.failure(ApiException(null, null, CONNECTION_ERROR))
+            return Result.failure(ApiException(null, null, CONNECTION_ERROR, e))
         } catch (e: JsonParseException) {
             return Result.failure(ApiException(null, null, "Dữ liệu server trả về không đúng định dạng"))
         }
@@ -51,7 +56,7 @@ class FacilityRepository(private val api: ApiService) {
             Result.failure(toApiException(response))
         }
     } catch (e: IOException) {
-        Result.failure(ApiException(null, null, CONNECTION_ERROR))
+        Result.failure(ApiException(null, null, CONNECTION_ERROR, e))
     } catch (e: JsonParseException) {
         Result.failure(ApiException(null, null, "Invalid facility details"))
     }

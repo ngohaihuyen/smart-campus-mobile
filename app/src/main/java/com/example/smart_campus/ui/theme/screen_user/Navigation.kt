@@ -28,6 +28,8 @@ import com.example.smart_campus.model.dto.Booking
 import com.example.smart_campus.notifications.BookingLink
 import com.example.smart_campus.notifications.clearBookingNotifications
 import com.example.smart_campus.notifications.rememberBookingNotifications
+import com.example.smart_campus.ui.CampusDialog
+import com.example.smart_campus.ui.RetryPanel
 import com.example.smart_campus.ui.admin.AdminNavigation
 import com.example.smart_campus.ui.theme.ScreenBgGray
 import com.example.smart_campus.viewmodel.AvailabilityUiState
@@ -41,6 +43,7 @@ import com.example.smart_campus.viewmodel.LoginViewModel
 import com.example.smart_campus.viewmodel.MyBookingsViewModel
 import com.example.smart_campus.viewmodel.RoomSearch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // Định nghĩa danh sách đường dẫn (Routes) của ứng dụng
 sealed class AppRoute(val route: String) {
@@ -79,12 +82,8 @@ internal fun AppNavGraph(link: BookingLink?, onLinkConsumed: () -> Unit) {
     }
 
     LaunchedEffect(loginState) {
-        val message = when (val result = loginState) {
-            is LoginUiState.Success -> "Xin chào ${result.fullName}"
-            is LoginUiState.Error -> result.message
-            else -> return@LaunchedEffect
-        }
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        val result = loginState as? LoginUiState.Success ?: return@LaunchedEffect
+        Toast.makeText(context, "Welcome, " + result.fullName, Toast.LENGTH_SHORT).show()
         vm.onStateHandled()
     }
 
@@ -107,7 +106,9 @@ internal fun AppNavGraph(link: BookingLink?, onLinkConsumed: () -> Unit) {
             LoginScreen(
                 onLoginClick = vm::login,
                 allowedEmailDomains = domains,
-                isLoading = loginState is LoginUiState.Loading
+                isLoading = loginState is LoginUiState.Loading,
+                errorMessage = (loginState as? LoginUiState.Error)?.message,
+                onClearError = vm::onStateHandled
             )
         }
         SessionState.Checking -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -118,10 +119,8 @@ internal fun AppNavGraph(link: BookingLink?, onLinkConsumed: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text("Không thể xác minh phiên đăng nhập. Hãy kiểm tra kết nối và thử lại.")
-            Spacer(Modifier.height(16.dp))
-            Button(onClick = vm::restore) { Text("Thử lại") }
-            TextButton(onClick = vm::logout) { Text("Đăng xuất") }
+            RetryPanel("Could not verify your session. Check your connection.", vm::restore)
+            TextButton(onClick = vm::logout) { Text("Log out") }
         }
         is SessionState.LoggedIn -> key(state.user.id, state.user.role) {
             if (state.user.role == Role.ADMIN) {
@@ -230,18 +229,16 @@ private fun FacilityDetailsRoute(
     val bookingResult by detailsViewModel.result.collectAsStateWithLifecycle()
 
     LaunchedEffect(bookingResult) {
-        when (val result = bookingResult) {
-            is BookingResult.Success -> {
-                Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
-                detailsViewModel.onResultShown()
-                onBooked()
-            }
-            is BookingResult.Failure -> {
-                Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
-                detailsViewModel.onResultShown()
-            }
-            null -> Unit
-        }
+        val result = bookingResult as? BookingResult.Success ?: return@LaunchedEffect
+        Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
+        detailsViewModel.onResultShown()
+        onBooked()
+    }
+    (bookingResult as? BookingResult.Failure)?.let { failure ->
+        CampusDialog(
+            "Booking not confirmed", "OK", detailsViewModel::onResultShown,
+            detailsViewModel::onResultShown, dismissLabel = null
+        ) { Text(failure.message) }
     }
 
     val facility = detailsViewModel.facility.collectAsStateWithLifecycle().value
@@ -253,8 +250,7 @@ private fun FacilityDetailsRoute(
         ) {
             val error = availability as? AvailabilityUiState.Error
             if (error == null) CircularProgressIndicator() else {
-                Text(error.message)
-                TextButton(onClick = detailsViewModel::refresh) { Text("Try again") }
+                RetryPanel(error.message, detailsViewModel::refresh)
             }
             TextButton(onClick = onBackClick) { Text("Back") }
         }
@@ -290,7 +286,7 @@ private fun UserMainScreen(
     onOpenFacilityDetails: (UserFacilityUiModel, RoomSearch?) -> Unit
 ) {
     val tabNavController = rememberNavController()
-    val context = LocalContext.current
+    val feedback = remember { SnackbarHostState() }
     val myBookingsViewModel: MyBookingsViewModel = viewModel(
         key = "bookings_${user.id}",
         factory = MyBookingsViewModel.factory(user.id, onBookingChanged)
@@ -298,7 +294,7 @@ private fun UserMainScreen(
     val message by myBookingsViewModel.message.collectAsStateWithLifecycle()
     LaunchedEffect(message) {
         message?.let {
-            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+            feedback.showSnackbar(it)
             myBookingsViewModel.onMessageShown()
         }
     }
@@ -351,6 +347,7 @@ private fun UserMainScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(feedback) },
         containerColor = ScreenBgGray,
         bottomBar = {
             UserBottomNavBar(
@@ -369,7 +366,7 @@ private fun UserMainScreen(
         ) {
             // TAB 0: Home (User Dashboard)
             composable(AppRoute.Home.route) {
-                val context = LocalContext.current
+                val scope = rememberCoroutineScope()
                 val dashboard: DashboardViewModel = viewModel(
                     key = "dashboard_${user.id}",
                     factory = DashboardViewModel.factory(user.id)
@@ -395,7 +392,7 @@ private fun UserMainScreen(
                         if (room != null) {
                             onOpenFacilityDetails(room, null)
                         } else {
-                            Toast.makeText(context, "Room details unavailable. Refreshing…", Toast.LENGTH_SHORT).show()
+                            scope.launch { feedback.showSnackbar("Room details unavailable. Refreshing…") }
                             dashboard.refresh()
                         }
                     }

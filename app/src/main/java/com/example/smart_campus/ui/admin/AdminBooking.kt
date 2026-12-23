@@ -99,7 +99,17 @@ fun AdminBookingScreen(
             }
         }
         if (visible.isEmpty()) item {
-            Text("No bookings match this filter", modifier = Modifier.padding(18.dp), color = AdminColors.Muted)
+            Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(when {
+                    bookings.isEmpty() -> "No bookings yet"
+                    search.isBlank() && filter == BookingFilter.PENDING -> "No requests awaiting approval"
+                    else -> "No bookings match this filter"
+                }, color = AdminColors.Muted)
+                if (bookings.isNotEmpty()) TextButton(onClick = {
+                    search = ""
+                    filter = BookingFilter.ALL
+                }) { Text("Show all bookings", color = AdminColors.Blue) }
+            }
         }
         items(visible, key = { it.id }) { booking ->
             Box(Modifier.padding(horizontal = 14.dp)) {
@@ -108,14 +118,14 @@ fun AdminBookingScreen(
             }
         }
     }
-    approveId?.takeIf { id -> bookings.any { it.id == id && it.status == BookingStatus.PENDING && !it.roomUnavailable } }?.let { id ->
-        AdminApproveDialog(bookingId = id, onDismiss = { approveId = null }, onConfirm = {
-            onApprove(id); approveId = null
+    bookings.firstOrNull { it.id == approveId && it.status == BookingStatus.PENDING && !it.roomUnavailable }?.let { booking ->
+        AdminApproveDialog(booking = booking, onDismiss = { approveId = null }, onConfirm = {
+            onApprove(booking.id); approveId = null
         })
     }
-    rejectId?.takeIf { id -> bookings.any { it.id == id && it.status == BookingStatus.PENDING } }?.let { id ->
-        AdminRejectDialog(onDismiss = { rejectId = null }, onConfirm = { reason ->
-            onReject(id, reason); rejectId = null
+    bookings.firstOrNull { it.id == rejectId && it.status == BookingStatus.PENDING }?.let { booking ->
+        AdminRejectDialog(booking = booking, onDismiss = { rejectId = null }, onConfirm = { reason ->
+            onReject(booking.id, reason); rejectId = null
         })
     }
 }

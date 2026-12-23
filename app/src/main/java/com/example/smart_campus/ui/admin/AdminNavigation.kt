@@ -2,16 +2,19 @@ package com.example.smart_campus.ui.admin
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -24,6 +27,7 @@ import com.example.smart_campus.model.User
 import com.example.smart_campus.model.dto.Facility
 import com.example.smart_campus.model.network.RetrofitClient
 import com.example.smart_campus.ui.BookingHistoryScreen
+import com.example.smart_campus.ui.RetryPanel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -116,12 +120,10 @@ fun AdminNavigation(
                 return@Column
             }
             store.loadError?.let { error ->
-                Surface(color = MaterialTheme.colorScheme.errorContainer) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                        Text(error)
-                        TextButton(onClick = store::refresh) { Text("Retry") }
-                    }
-                }
+                RetryPanel(
+                    if (current == null) error else "$error Showing previously loaded data.",
+                    store::refresh, Modifier.padding(12.dp), AdminColors.Blue
+                )
             }
             if (current == null) {
                 if (store.loadError == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -187,7 +189,17 @@ fun AdminNavigation(
         }
     }
     if (store.saving) {
-        Dialog(onDismissRequest = {}) { CircularProgressIndicator() }
+        Dialog(onDismissRequest = {}) {
+            Surface(shape = MaterialTheme.shapes.large) {
+                Row(
+                    Modifier.padding(22.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    CircularProgressIndicator(Modifier.size(22.dp), color = AdminColors.Blue, strokeWidth = 2.dp)
+                    Text("Saving changes…")
+                }
+            }
+        }
     } else {
         store.notice?.let { (title, message) ->
             AdminInfoDialog(title, message) { store.notice = null }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.History
@@ -38,6 +39,8 @@ import androidx.compose.ui.unit.sp
 import com.example.smart_campus.ui.BookingHistoryDetails
 import com.example.smart_campus.ui.BookingHistoryHeader
 import com.example.smart_campus.ui.BookingHistoryScreen
+import com.example.smart_campus.ui.CampusDialog
+import com.example.smart_campus.ui.RetryPanel
 import com.example.smart_campus.ui.theme.*
 import com.example.smart_campus.viewmodel.MyBookingsUiState
 
@@ -96,43 +99,21 @@ fun MyBookingsScreen(
     val selected = reservations.find { it.id == selectedId }
     val target = reservations.find { it.id == cancelId && it.canCancel }
     if (target != null && cancellingId == null) {
-        AlertDialog(
-            onDismissRequest = { cancelId = null },
-            containerColor = Color.White,
-            title = {
-                Text(
-                    text = "Cancel Reservation?",
-                    color = TextNavyDark,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text(
-                    text = "Are you sure you want to cancel your booking for ${target.facilityName} on ${target.date} (${target.timeSlot})?",
-                    color = TextMuted,
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onCancelBooking(target.id)
-                        cancelId = null
-                    },
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD92D20))
-                ) {
-                    Text("Confirm Cancel", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { cancelId = null }) {
-                    Text("Keep Booking", color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
+        CampusDialog(
+            title = "Cancel reservation?",
+            confirmLabel = "Cancel booking",
+            dismissLabel = "Keep booking",
+            confirmColor = MaterialTheme.colorScheme.error,
+            onDismiss = { cancelId = null },
+            onConfirm = {
+                cancelId = null
+                onCancelBooking(target.id)
             }
-        )
+        ) {
+            Text(target.facilityName, color = TextNavyDark, fontWeight = FontWeight.Bold)
+            Text(target.date + " · " + target.timeSlot)
+            Text("This will release your time slot.")
+        }
     }
 
     val details: @Composable (UserReservationUiModel, () -> Unit) -> Unit = { item, close ->
@@ -179,12 +160,14 @@ fun MyBookingsScreen(
         return
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(ScreenBgGray)
             .padding(bottom = bottomPadding)
     ) {
+        // Leave space for the results and retry action even with a large font or a short display.
+        val headerLimit = maxHeight * 0.72f
         // LỚP 1: Header Gradient bo cong 2 góc dưới (Cố định)
         Box(
             modifier = Modifier
@@ -204,10 +187,12 @@ fun MyBookingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = headerLimit)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Spacer(modifier = Modifier.height(44.dp))
+                Spacer(Modifier.statusBarsPadding().height(16.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -398,29 +383,10 @@ fun MyBookingsScreen(
                     CircularProgressIndicator(color = TealAccent)
                 }
             } else if (uiState is MyBookingsUiState.Error) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(horizontal = 32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = uiState.message,
-                        color = TextNavyDark,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Button(
-                        onClick = onRetry,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary, contentColor = Color.White)
-                    ) {
-                        Text(text = "Try again", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
+                Box(
+                    Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.Center
+                ) { RetryPanel(uiState.message, onRetry) }
             } else if (filteredReservations.isEmpty() && reservations.isNotEmpty()) {
                 Box(
                     modifier = Modifier

@@ -9,12 +9,12 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import com.example.smart_campus.model.network.RetrofitClient
 import com.example.smart_campus.notifications.BookingLink
 import com.example.smart_campus.notifications.bookingLink
+import com.example.smart_campus.ui.theme.SmartCampusTheme
 import com.example.smart_campus.ui.theme.screen_user.AppNavGraph
 
 class MainActivity : ComponentActivity() {
@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         setContent {
-            MaterialTheme {
+            SmartCampusTheme {
                 AppNavGraph(pendingBooking.value) { pendingBooking.value = null }
             }
         }

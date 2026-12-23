@@ -30,9 +30,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.smart_campus.ui.RetryPanel
 import com.example.smart_campus.ui.theme.*
 import com.example.smart_campus.viewmodel.DashboardUiState
 import com.example.smart_campus.viewmodel.UpcomingBookingUiModel
@@ -77,7 +78,7 @@ fun UserDashboardScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
             ) {
-                Spacer(modifier = Modifier.height(44.dp))
+                Spacer(Modifier.statusBarsPadding().height(16.dp))
 
                 // Thanh Top Bar: Logo App bên trái + Pill User bên phải
                 Row(
@@ -247,27 +248,17 @@ fun UserDashboardScreen(
 
                 // DANH SÁCH CÁC THẺ LỊCH HẸN SẮP TỚI
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (state.loading && summary == null) {
+                    if (state.loading) {
                         LinearProgressIndicator(Modifier.fillMaxWidth(), color = TealAccent)
                     } else if (summary == null || spaces == null) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = when {
-                                    summary == null && spaces == null -> "Couldn't load the dashboard."
-                                    summary == null -> "Couldn't load your bookings."
-                                    else -> "Couldn't load room details."
-                                },
-                                modifier = Modifier.weight(1f),
-                                color = TextMuted,
-                                fontSize = 13.sp
-                            )
-                            TextButton(onClick = onRetry, enabled = !state.loading) {
-                                Text("Try again", color = TealAccent)
-                            }
-                        }
+                        RetryPanel(
+                            message = when {
+                                summary == null && spaces == null -> "Couldn't load the dashboard."
+                                summary == null -> "Couldn't load your bookings."
+                                else -> "Couldn't load room details."
+                            },
+                            onRetry = onRetry
+                        )
                     }
                     if (summary?.upcoming == 0) {
                         Text("No upcoming bookings", color = TextMuted, fontSize = 13.sp)
@@ -517,8 +508,8 @@ fun UserBottomNavBar(
 ) {
     val navItems = listOf(
         Pair("Home", Icons.Rounded.GridView),
-        Pair("Facilities", Icons.Outlined.CalendarToday),
-        Pair("Bookings", Icons.Outlined.Domain),
+        Pair("Facilities", Icons.Outlined.Domain),
+        Pair("Bookings", Icons.Outlined.CalendarToday),
         Pair("Profile", Icons.Outlined.PersonOutline)
     )
 
@@ -526,6 +517,7 @@ fun UserBottomNavBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(Color.White)
+            .navigationBarsPadding()
     ) {
         HorizontalDivider(thickness = 1.dp, color = Color(0xFFEAECF0))
         Row(

@@ -24,10 +24,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.smart_campus.data.repository.AdminRepository
-import com.example.smart_campus.data.repository.ApiException
 import com.example.smart_campus.model.Role
 import com.example.smart_campus.model.dto.PageResponse
 import com.example.smart_campus.model.dto.User
+import com.example.smart_campus.ui.Request
+import com.example.smart_campus.ui.RetryPanel
+import com.example.smart_campus.ui.userMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
@@ -56,7 +58,7 @@ internal fun AdminAccountsScreen(repository: AdminRepository, adminId: String, o
                 throw e
             } catch (e: Exception) {
                 result = null
-                error = if (e is ApiException) e.message else "Could not load accounts. Please try again."
+                error = e.userMessage(Request.ACCOUNTS)
             }
         }
     }
@@ -100,8 +102,7 @@ internal fun AdminAccountsScreen(repository: AdminRepository, adminId: String, o
             val message = error
             when {
                 message != null -> item {
-                    Text(message, color = AdminColors.Text)
-                    TextButton(onClick = { refresh++ }) { Text("Retry") }
+                    RetryPanel(message, { refresh++ }, accent = AdminColors.Blue)
                 }
                 accounts == null -> item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = AdminColors.Teal) }
                 else -> {

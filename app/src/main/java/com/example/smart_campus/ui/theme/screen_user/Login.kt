@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -20,6 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -28,7 +33,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
 import com.example.smart_campus.model.normalizeAccountEmail
 import com.example.smart_campus.ui.theme.*
 
@@ -36,17 +40,34 @@ import com.example.smart_campus.ui.theme.*
 fun LoginScreen(
     onLoginClick: (email: String, password: String) -> Unit,
     isLoading: Boolean = false,
-    allowedEmailDomains: List<String> = emptyList()
+    allowedEmailDomains: List<String> = emptyList(),
+    errorMessage: String? = null,
+    onClearError: () -> Unit = {}
 ) {
     var email by remember { mutableStateOf("") }
     var emailError by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
 
+    var passwordError by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val submit = {
+        if (!isLoading) {
+            emailError = normalizeAccountEmail(email) == null
+            passwordError = password.isBlank() || password.length < 6
+            if (!emailError && !passwordError) {
+                focus.clearFocus()
+                passwordVisible = false
+                onLoginClick(email, password)
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(ScreenBgGray)
+            .navigationBarsPadding().imePadding()
             .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -116,7 +137,7 @@ fun LoginScreen(
                     //Email
                     OutlinedTextField(
                         value = email,
-                        onValueChange = { email = it; emailError = false },
+                        onValueChange = { email = it; emailError = false; onClearError() },
                         enabled = !isLoading,
                         isError = emailError,
                         supportingText = if (emailError) {
@@ -157,7 +178,11 @@ fun LoginScreen(
                     //Password
                     OutlinedTextField(
                         value = password,
-                        onValueChange = { password = it },
+                        onValueChange = { password = it; passwordError = false; onClearError() },
+                        isError = passwordError,
+                        supportingText = if (passwordError) {
+                            { Text(if (password.isBlank()) "Enter your password." else "Use at least 6 characters.") }
+                        } else null,
                         enabled = !isLoading,
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Password", fontSize = 13.sp) },
@@ -176,7 +201,7 @@ fun LoginScreen(
                             )
                         },
                         trailingIcon = {
-                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            IconButton(enabled = !isLoading, onClick = { passwordVisible = !passwordVisible }) {
                                 Icon(
                                     imageVector = if (passwordVisible) {
                                         Icons.Outlined.Visibility
@@ -193,6 +218,7 @@ fun LoginScreen(
                             }
                         },
                         singleLine = true,
+                        keyboardActions = KeyboardActions(onDone = { submit() }),
                         visualTransformation = if (passwordVisible) {
                             VisualTransformation.None
                         } else {
@@ -213,12 +239,15 @@ fun LoginScreen(
 
                     Spacer(modifier = Modifier.height(20.dp))
 
-                    //BUTTON LOG IN
+                    if (errorMessage != null) {
+                        Text(
+                            errorMessage,
+                            Modifier.fillMaxWidth().padding(bottom = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                            color = MaterialTheme.colorScheme.error, fontSize = 14.sp
+                        )
+                    }
                     Button(
-                        onClick = {
-                            emailError = normalizeAccountEmail(email) == null
-                            if (!emailError) onLoginClick(email, password)
-                        },
+                        onClick = submit,
                         enabled = !isLoading,
                         modifier = Modifier
                             .fillMaxWidth()
