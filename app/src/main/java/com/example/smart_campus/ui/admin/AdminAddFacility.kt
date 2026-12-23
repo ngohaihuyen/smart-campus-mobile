@@ -30,6 +30,7 @@ fun AdminAddFacilityScreen(
     modifier: Modifier = Modifier,
     initialFacility: AdminFacility? = null
 ) {
+    val photo = remember(initialFacility?.id) { PhotoDraft() }
     var name by remember(initialFacility?.id) { mutableStateOf(initialFacility?.name.orEmpty()) }
     var type by remember(initialFacility?.id) { mutableStateOf(initialFacility?.type.orEmpty()) }
     var location by remember(initialFacility?.id) { mutableStateOf(initialFacility?.location.orEmpty()) }
@@ -73,6 +74,7 @@ fun AdminAddFacilityScreen(
                         .padding(horizontal = 18.dp, vertical = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    FacilityPhotoPicker(initialFacility, photo)
                     FacilityFieldLabel("Facility Name")
                     CompactInput(name, { name = it }, "Enter facility name")
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -133,7 +135,7 @@ fun AdminAddFacilityScreen(
                         shape = RoundedCornerShape(25.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = AdminColors.Text),
                         contentPadding = PaddingValues(0.dp)) { Text("Cancel", fontSize = 12.sp) }
-                    Button(onClick = {
+                    Button(enabled = !photo.busy, onClick = {
                         showError = true
                         focus.clearFocus()
                         if (validationError == null) showSaveConfirm = true
@@ -156,6 +158,9 @@ fun AdminAddFacilityScreen(
                         name = name.trim(), type = type.trim(), location = location.trim(),
                         capacity = capacityInt, description = description.trim(),
                         accessPolicy = policy,
+                        photoVersion = initialFacility?.photoVersion,
+                        newPhotoBase64 = photo.selection?.base64,
+                        removePhoto = photo.remove,
                         operationalStatus = if (active) FacilityStatus.ACTIVE else FacilityStatus.UNAVAILABLE,
                         unavailableReason = if (active) null else unavailableReason,
                         unavailableNote = if (active) null else unavailableNote.trim().ifBlank { null }
@@ -167,6 +172,6 @@ fun AdminAddFacilityScreen(
 }
 
 @Composable
-private fun FacilityFieldLabel(text: String) {
+internal fun FacilityFieldLabel(text: String) {
     Text(text, color = Color(0xFF4E6075), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
 }

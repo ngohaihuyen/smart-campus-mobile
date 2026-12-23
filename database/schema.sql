@@ -54,6 +54,16 @@ CREATE TABLE facilities (
     INDEX idx_facilities_status_type (operational_status, type)
 ) ENGINE = InnoDB;
 
+CREATE TABLE IF NOT EXISTS facility_photos (
+    facility_id BIGINT UNSIGNED NOT NULL,
+    version CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    cover MEDIUMBLOB NOT NULL,
+    thumbnail MEDIUMBLOB NOT NULL,
+    PRIMARY KEY (facility_id),
+    CONSTRAINT fk_photos_facility FOREIGN KEY (facility_id)
+        REFERENCES facilities (facility_id) ON DELETE CASCADE
+) ENGINE = InnoDB;
+
 -- Lưu lịch đặt, thông tin xét duyệt và hủy.
 CREATE TABLE bookings (
     booking_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

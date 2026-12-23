@@ -38,10 +38,10 @@ internal fun AdminData.bookingRows(): List<AdminBooking> {
 
 internal fun Facility.adminRow() = AdminFacility(
     facilityId, name, type, location, capacity, description.orEmpty(), AccessPolicy.valueOf(accessPolicy),
-    FacilityStatus.valueOf(operationalStatus), unavailableReason, unavailableNote
+    FacilityStatus.valueOf(operationalStatus), unavailableReason, unavailableNote, photoVersion
 )
 
 internal fun AdminFacility.request() = CreateFacilityRequest(
     name, type, location, capacity, description.ifBlank { null }, accessPolicy.name, operationalStatus.name,
-    unavailableReason, unavailableNote
+    unavailableReason, unavailableNote, newPhotoBase64
 )

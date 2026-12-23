@@ -1,5 +1,6 @@
 package com.example.smart_campus.ui.admin
 
+import com.example.smart_campus.ui.FacilityPhoto
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -130,7 +131,13 @@ private fun FacilityFigmaCard(facility: AdminFacility, onEdit: () -> Unit, onClo
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            CampusVectorIcon(CampusIconType.BUILDING, AdminColors.Teal, Modifier.size(36.dp))
+            FacilityPhoto(
+                facility.id, facility.photoVersion, facility.name,
+                Modifier.size(if (facility.photoVersion == null) 36.dp else 58.dp).clip(RoundedCornerShape(10.dp)),
+                thumbnail = true,
+            ) {
+                CampusVectorIcon(CampusIconType.BUILDING, AdminColors.Teal, Modifier.size(36.dp))
+            }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(facility.name, fontSize = 13.sp, color = AdminColors.Text,

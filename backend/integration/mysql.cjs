@@ -8,6 +8,7 @@ const { join } = require('node:path');
 const mysql = require('mysql2/promise');
 require('dotenv').config({ quiet: true });
 
+const testPassword = randomBytes(20).toString('hex');
 const database = 'smart_campus_test_' + randomBytes(10).toString('hex');
 Object.assign(process.env, {
   DB_NAME: database, JWT_SECRET: randomBytes(32).toString('hex'), ALLOWED_EMAIL_DOMAINS: 'example.test',
@@ -32,7 +33,7 @@ async function request(token, path, method = 'GET', body) {
 
 async function login(name) {
   const result = await request(null, 'auth/login', 'POST', {
-    email: name + '@example.test', password: 'CampusDemo123!',
+    email: name + '@example.test', password: testPassword,
   });
   assert.equal(result.code, 200);
   return result.data.accessToken;
@@ -56,7 +57,7 @@ before(async () => {
              ('Teacher','teacher@example.test','TEACHER',?),
              ('Admin','admin@example.test','ADMIN',?),
              ('Admin','admin2@example.test','ADMIN',?)`,
-    Array(5).fill(require('bcryptjs').hashSync('CampusDemo123!', 4)));
+    Array(5).fill(require('bcryptjs').hashSync(testPassword, 4)));
   await setup.query(`INSERT INTO facilities (name,type,location,capacity,access_policy)
     VALUES ('A101','STUDY_ROOM','A',20,'ALL'), ('A102','STUDY_ROOM','A',20,'ALL'),
            ('A103','STUDY_ROOM','A',20,'ALL')`);
@@ -224,4 +225,48 @@ test('AD05: admin-only directory includes non-bookers and exposes only public pr
   for (const query of ['role=UNKNOWN','role=ADMIN&role=STUDENT','limit=101','page=0','q=' + 'x'.repeat(255)]) {
     assert.equal((await request(admin, 'admin/users?' + query)).code, 400);
   }
+});
+
+test('Facility photos: atomic writes, authenticated reads, replacement and removal', async () => {
+  const sharp = require('sharp');
+  const photo = async color => (await sharp({ create: { width: 512, height: 320, channels: 3, background: color } })
+    .jpeg().toBuffer()).toString('base64');
+  const payload = { name: 'Photo room', type: 'LAB', location: 'B', capacity: 10, accessPolicy: 'ALL' };
+  const invalid = await request(admin, 'admin/facilities', 'POST', { ...payload, photoBase64: '/9j/bad!' });
+  assert.equal(invalid.error.code, 'INVALID_PHOTO');
+  assert.equal((await rows('SELECT facility_id FROM facilities WHERE name = ?', [payload.name])).length, 0);
+
+  const created = await request(admin, 'admin/facilities', 'POST', { ...payload, photoBase64: await photo('red') });
+  assert.equal(created.code, 201);
+  const { facilityId, photoVersion } = created.data;
+  assert.ok(photoVersion);
+  const path = 'facilities/' + facilityId;
+  const edit = (body, token = admin) => request(token, 'admin/' + path, 'PATCH', body);
+  const get = (version, size = 'cover') => fetch(
+    'http://127.0.0.1:' + server.address().port + '/api/' + path + '/photo?version=' + version + '&size=' + size,
+    { headers: { Authorization: 'Bearer ' + student } });
+  assert.equal((await request(null, path + '/photo')).code, 401);
+  assert.equal((await edit({ photoBase64: null }, student)).code, 403);
+  const list = (await request(student, 'facilities?sort=name')).data.items;
+  assert.equal(list.find(r => r.facilityId === facilityId).photoVersion, photoVersion);
+  assert.ok(!JSON.stringify(list).includes('photoBase64'));
+  const cover = await get(photoVersion);
+  assert.equal(cover.headers.get('content-type'), 'image/jpeg');
+  assert.equal((await sharp(Buffer.from(await cover.arrayBuffer())).metadata()).width, 512);
+  const thumb = await get(photoVersion, 'thumbnail');
+  assert.equal((await sharp(Buffer.from(await thumb.arrayBuffer())).metadata()).width, 200);
+  assert.equal((await edit({ capacity: 12 })).data.facility.photoVersion, photoVersion);
+  for (const value of ['/9j/AA==', Buffer.alloc(1048577).toString('base64')]) {
+    assert.equal((await edit({ capacity: 20, photoBase64: value })).error.code, 'INVALID_PHOTO');
+  }
+  const unchanged = (await request(teacher, path)).data;
+  assert.equal(unchanged.capacity, 12);
+  assert.equal(unchanged.photoVersion, photoVersion);
+  const next = (await edit({ photoBase64: await photo('blue') })).data.facility.photoVersion;
+  assert.notEqual(next, photoVersion);
+  assert.equal((await get(photoVersion)).status, 404);
+  const pixels = await sharp(Buffer.from(await (await get(next)).arrayBuffer())).raw().toBuffer();
+  assert.ok(pixels[2] > 240 && pixels[0] < 10);
+  assert.equal((await edit({ photoBase64: null })).data.facility.photoVersion, null);
+  assert.equal((await get(next)).status, 404);
 });

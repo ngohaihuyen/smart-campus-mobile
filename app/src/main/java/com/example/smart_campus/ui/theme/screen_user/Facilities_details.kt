@@ -1,5 +1,6 @@
 package com.example.smart_campus.ui.theme.screen_user
 
+import com.example.smart_campus.ui.FacilityPhoto
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -255,12 +256,11 @@ fun FacilityDetailsScreen(
                     shadowElevation = 8.dp
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        Box(
+                        FacilityPhoto(facility.id, facility.photoVersion, facility.name,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(145.dp)
                                 .background(facility.coverTint),
-                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Apartment,

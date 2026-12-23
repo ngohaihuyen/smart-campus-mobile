@@ -10,6 +10,8 @@ const { toApi, CAMPUS_TIME_ZONE } = require('../utils/time');
 // Every endpoint lives here. Contract: docs/REST_API.md (copied from the mobile repo)
 // Codes in comments (A02, B02...) match that document.
 const router = express.Router();
+const json = express.json();
+const facilityJson = express.json({ limit: '2mb' }); // Bound larger payloads to authorized photo edits.
 const adminOnly = requireRole('ADMIN');
 const bookers = requireRole('STUDENT', 'TEACHER'); // ADMIN does not book
 
@@ -28,7 +30,7 @@ router.all('/auth/register', (req, res) => res.status(404).json({
   data: null,
   error: { code: 'NOT_FOUND' },
 }));
-router.post('/auth/login', auth.login); // A02
+router.post('/auth/login', json, auth.login); // A02
 
 // Everything below needs "Authorization: Bearer <accessToken>"
 router.use(requireAuth);
@@ -37,18 +39,19 @@ router.get('/auth/me', auth.me); // extra: check a saved token
 
 router.get('/facilities', facility.listFacilities);           // F01
 router.get('/facilities/:facilityId', facility.getFacility);  // F02
+router.get('/facilities/:facilityId/photo', facility.getPhoto); // F03
 
 router.get('/bookings/availability', booking.getAvailability);           // B01 (before /:bookingId)
-router.post('/bookings', bookers, booking.createBooking);                // B02
+router.post('/bookings', bookers, json, booking.createBooking);                // B02
 router.get('/bookings/my', bookers, booking.getMyBookings);              // B03
 router.delete('/bookings/:bookingId', bookers, booking.cancelBooking);   // B04
 router.get('/notifications', bookers, booking.getNotifications);        // workflow: approved/rejected notices
 
 router.get('/admin/users', adminOnly, user.listUsers);                                    // AD05
 router.get('/admin/bookings', adminOnly, booking.adminListBookings);                       // AD01
-router.patch('/admin/bookings/:bookingId/status', adminOnly, booking.updateBookingStatus); // AD02
-router.post('/admin/facilities', adminOnly, facility.createFacility);                      // AD03
-router.patch('/admin/facilities/:facilityId', adminOnly, facility.updateFacility);         // AD04
+router.patch('/admin/bookings/:bookingId/status', adminOnly, json, booking.updateBookingStatus); // AD02
+router.post('/admin/facilities', adminOnly, facilityJson, facility.createFacility);                      // AD03
+router.patch('/admin/facilities/:facilityId', adminOnly, facilityJson, facility.updateFacility);         // AD04
 router.delete('/admin/facilities/:facilityId', adminOnly, facility.deactivateFacility);    // catalogue: soft stop, keeps history
 
 module.exports = router;

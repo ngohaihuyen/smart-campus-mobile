@@ -31,5 +31,8 @@ data class AdminFacility(
     val accessPolicy: AccessPolicy = AccessPolicy.ALL,
     val operationalStatus: FacilityStatus = FacilityStatus.ACTIVE,
     val unavailableReason: String? = null,
-    val unavailableNote: String? = null
+    val unavailableNote: String? = null,
+    val photoVersion: String? = null,
+    val newPhotoBase64: String? = null,
+    val removePhoto: Boolean = false,
 )

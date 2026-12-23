@@ -46,7 +46,7 @@ internal class AdminRepository(private val api: ApiService) {
         return result
     }
 
-    suspend fun save(original: Facility?, form: CreateFacilityRequest): FacilityMutationResponse {
+    suspend fun save(original: Facility?, form: CreateFacilityRequest, removePhoto: Boolean = false): FacilityMutationResponse {
         if (original == null) return FacilityMutationResponse(api.createFacility(form).adminData(), emptyList())
 
         // PATCH only edited fields. Explicit null clears notes/description and reopens a room.
@@ -54,6 +54,8 @@ internal class AdminRepository(private val api: ApiService) {
         val before = patchGson.toJsonTree(original).asJsonObject
         val changes = JsonObject()
         for ((key, value) in patchGson.toJsonTree(form).asJsonObject.entrySet()) {
+            // A missing photo must never erase one uploaded by another admin.
+            if (key == "photoBase64" && value.isJsonNull && !removePhoto) continue
             if (before[key] != value) changes.add(key, value)
         }
         if (original.operationalStatus != form.operationalStatus && form.operationalStatus == "ACTIVE") {

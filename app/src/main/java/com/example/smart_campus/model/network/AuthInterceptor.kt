@@ -10,7 +10,7 @@ class AuthInterceptor(private val sessions: SessionManager) : Interceptor {
         val path = request.url.encodedPath
         val public = path.endsWith("/auth/login") || path.endsWith("/health")
         val session = if (public) null else sessions.currentSession()
-        val builder = request.newBuilder().header("Accept", "application/json")
+        val builder = request.newBuilder().header("Accept", if (path.endsWith("/photo")) "image/jpeg" else "application/json")
         if (session != null) builder.header("Authorization", "Bearer ${session.token}")
 
         val response = chain.proceed(builder.build())

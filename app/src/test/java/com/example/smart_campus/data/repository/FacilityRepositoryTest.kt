@@ -114,6 +114,8 @@ class FacilityRepositoryTest {
         override suspend fun checkHealth(): Response<ApiResponse<Health>> = unused()
         override suspend fun login(request: LoginRequest): Response<ApiResponse<AuthResponse>> = unused()
         override suspend fun getMe(): Response<ApiResponse<User>> = unused()
+        override suspend fun getFacilityPhoto(facilityId: String, version: String, size: String):
+            Response<okhttp3.ResponseBody> = unused()
         override suspend fun getFacilityDetail(facilityId: String): Response<ApiResponse<Facility>> = unused()
         override suspend fun getAvailability(facilityId: String, date: String): Response<ApiResponse<Availability>> = unused()
         override suspend fun createBooking(request: CreateBookingRequest): Response<ApiResponse<Booking>> = unused()

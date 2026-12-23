@@ -4,15 +4,24 @@ REST API (Node.js + Express + MySQL) cho ứng dụng Android đặt phòng Smar
 
 - **Hợp đồng API**: [docs/REST_API.md](docs/REST_API.md), sao chép từ repo `smart-campus-mobile` (nhánh `feature/api-design`).
 - **Ghi chú backend** (thời gian, JWT hết hạn, chạy qua Wi-Fi, các điểm đã chốt): [docs/BACKEND_NOTES.md](docs/BACKEND_NOTES.md)
-- **Database (SQL)**: không nằm trong nhánh này. Lấy `database/schema.sql` và `database/seed.sql` ở nhánh `feature/database`.
+- **Database (SQL)** dùng [schema.sql](../database/schema.sql) và [seed.sql](../database/seed.sql).
+
+## Cập nhật bản có ảnh phòng
+
+Với database đang sử dụng, giữ nguyên `.env` và dữ liệu. Trong thư mục `backend`, chạy
+`npm install` để cài `sharp` rồi khởi động lại bằng `npm run dev`. Lần đầu backend
+tự tạo bảng `facility_photos` nếu thiếu. Nếu tài khoản MySQL không có quyền CREATE,
+nhờ quản trị viên chạy riêng khối `CREATE TABLE IF NOT EXISTS facility_photos` trong
+`database/schema.sql`. Không cần nạp lại schema hay seed.
+
+Admin chọn ảnh tại Facilities → Add New Facility hoặc Edit Facility. Chỉ khi xác nhận lưu,
+ảnh mới được gửi cùng thông tin phòng. Người dùng đã đăng nhập xem được ảnh trong danh sách
+và chi tiết phòng. Sao lưu bảng `facility_photos` cùng các bảng còn lại khi di chuyển database.
 
 ## Chạy nhanh
 
-1. Cài Node.js LTS và MySQL 8 (MySQL Workbench).
-2. Lấy `database/schema.sql` và `database/seed.sql` từ nhánh `feature/database`. Trong MySQL Workbench,
-   mở và chạy `schema.sql`, sau đó `seed.sql` (biểu tượng tia sét).
-   Chúng chỉ chạy được trên máy **chưa có** database `smart_campus`. Muốn chạy lại từ đầu,
-   chạy lệnh `DROP DATABASE smart_campus;` trước (mất hết dữ liệu trong database đó).
+1. Cài Node.js LTS (khuyến nghị 22 hoặc 24) và MySQL 8.
+2. Với database mới, chạy `database/schema.sql` rồi `database/seed.sql` trong MySQL Workbench.
 3. Trong thư mục này:
 
 ```bash
@@ -28,14 +37,7 @@ npm run dev               # tự khởi động lại khi sửa code
    `SmartCampus.postman_collection.json` vào Postman. Các request Login tự lưu token.
 
 **Không có API đăng ký** (nhóm đã bỏ `POST /api/auth/register`): tài khoản do nhà trường cấp,
-khi chạy local thì lấy từ `seed.sql` (nhánh `feature/database`). Tài khoản mẫu, mật khẩu đều là `CampusDemo123!`:
-
-| Email | Role |
-| --- | --- |
-| student1@example.test | STUDENT |
-| student2@example.test | STUDENT |
-| teacher@example.test | TEACHER |
-| admin@example.test | ADMIN |
+khi chạy local thì xem thông tin tài khoản mẫu trong [seed.sql](../database/seed.sql).
 
 ## Endpoint
 
@@ -46,6 +48,7 @@ khi chạy local thì lấy từ `seed.sql` (nhánh `feature/database`). Tài kh
 | | GET | /api/auth/me | Đã đăng nhập |
 | F01 | GET | /api/facilities?type=&operationalStatus=&sort=&page=&limit= | Đã đăng nhập |
 | F02 | GET | /api/facilities/{facilityId} | Đã đăng nhập |
+| F03 | GET | /api/facilities/{facilityId}/photo | Đã đăng nhập |
 | B01 | GET | /api/bookings/availability?facilityId=&date= | Đã đăng nhập |
 | B02 | POST | /api/bookings | STUDENT, TEACHER |
 | B03 | GET | /api/bookings/my?status=&date=&page=&limit= | STUDENT, TEACHER |

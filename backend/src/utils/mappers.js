@@ -22,6 +22,7 @@ function toFacility(row) {
     type: row.type,
     location: row.location,
     capacity: Number(row.capacity),
+    photoVersion: row.photo_version ?? null,
     description: row.description,
     accessPolicy: row.access_policy,
     operationalStatus: row.operational_status,

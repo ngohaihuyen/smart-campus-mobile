@@ -1,5 +1,6 @@
 package com.example.smart_campus.ui.theme.screen_user
 
+import com.example.smart_campus.ui.LocalFacilityPhotos
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -124,15 +125,18 @@ internal fun AppNavGraph(link: BookingLink?, onLinkConsumed: () -> Unit) {
             TextButton(onClick = vm::logout) { Text("Log out") }
         }
         is SessionState.LoggedIn -> key(state.user.id, state.user.role) {
-            if (state.user.role == Role.ADMIN) {
-                AdminNavigation(user = state.user, onLogout = vm::logout, owner = vm.signedInOwner)
-            } else {
-                UserNavigation(
-                    user = state.user,
-                    onLogout = vm::logout,
-                    linkedBooking = link?.takeIf { it.owner == state.user.id }?.id,
-                    onLinkConsumed = onLinkConsumed
-                )
+            val photos = remember { CampusViewModels.photoLoader() }
+            CompositionLocalProvider(LocalFacilityPhotos provides photos) {
+                if (state.user.role == Role.ADMIN) {
+                    AdminNavigation(user = state.user, onLogout = vm::logout, owner = vm.signedInOwner)
+                } else {
+                    UserNavigation(
+                        user = state.user,
+                        onLogout = vm::logout,
+                        linkedBooking = link?.takeIf { it.owner == state.user.id }?.id,
+                        onLinkConsumed = onLinkConsumed
+                    )
+                }
             }
         }
     }

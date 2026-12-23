@@ -5,12 +5,24 @@ const { readBody, parseId, requiredText, optionalText, oneOf, positiveInt, readP
 const { toFacility, toAdminBooking } = require('../utils/mappers');
 const { toSql } = require('../utils/time');
 
+const { preparePhoto, savePhoto } = require('../utils/facilityPhoto');
+
+// Never include image bytes in facility list/detail responses.
+const facilitySelect = `SELECT f.*, p.version AS photo_version FROM facilities f
+  LEFT JOIN facility_photos p USING (facility_id)`;
+
+async function readFacility(conn, id) {
+  const [rows] = await conn.query(`${facilitySelect} WHERE f.facility_id = ?`, [id]);
+  if (!rows.length) throw facilityNotFound();
+  return toFacility(rows[0]);
+}
+
 const ACCESS_POLICIES = ['ALL', 'TEACHER_ONLY'];
 const OPERATIONAL_STATUSES = ['ACTIVE', 'UNAVAILABLE'];
 const UNAVAILABLE_REASONS = ['CLEANING', 'MAINTENANCE', 'OTHER'];
 const FACILITY_FIELDS = [
   'name', 'type', 'location', 'capacity', 'description',
-  'accessPolicy', 'operationalStatus', 'unavailableReason', 'unavailableNote',
+  'accessPolicy', 'operationalStatus', 'unavailableReason', 'unavailableNote', 'photoBase64',
 ];
 
 const facilityNotFound = () => new AppError(404, 'FACILITY_NOT_FOUND', 'Không tìm thấy phòng');
@@ -46,7 +58,7 @@ async function listFacilities(req, res) {
 
   const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM facilities ${whereSql}`, params);
   const [rows] = await pool.query(
-    `SELECT * FROM facilities ${whereSql} ORDER BY ${SORTS[sort]} LIMIT ? OFFSET ?`,
+    `${facilitySelect} ${whereSql} ORDER BY ${SORTS[sort]} LIMIT ? OFFSET ?`,
     [...params, limit, offset]
   );
   return ok(res, { items: rows.map(toFacility), page, limit, total: Number(total) });
@@ -55,9 +67,23 @@ async function listFacilities(req, res) {
 // F02 GET /api/facilities/:facilityId  (UNAVAILABLE rooms are still returned, with the reason)
 async function getFacility(req, res) {
   const facilityId = parseId(req.params.facilityId, 'facilityId');
-  const [rows] = await pool.query('SELECT * FROM facilities WHERE facility_id = ?', [facilityId]);
-  if (rows.length === 0) throw facilityNotFound();
-  return ok(res, toFacility(rows[0]));
+  return ok(res, await readFacility(pool, facilityId));
+}
+
+// F03: a stale version must never poison the app's cache with another photo.
+async function getPhoto(req, res) {
+  const id = parseId(req.params.facilityId, 'facilityId');
+  const version = queryText(req.query, 'version');
+  const size = queryText(req.query, 'size') ?? 'cover';
+  oneOf(size, 'size', ['cover', 'thumbnail']);
+  const [rows] = await pool.query(
+    `SELECT version, ${size === 'thumbnail' ? 'thumbnail' : 'cover'} AS image
+     FROM facility_photos WHERE facility_id = ?`, [id]);
+  if (!rows.length || (version !== undefined && version !== rows[0].version)) {
+    throw new AppError(404, 'PHOTO_NOT_FOUND', 'Không tìm thấy ảnh phòng');
+  }
+  return res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-store',
+    'X-Content-Type-Options': 'nosniff' }).send(rows[0].image);
 }
 
 // ---------- Admin ----------
@@ -109,9 +135,14 @@ async function createFacility(req, res) {
   };
   checkOperationalState(input);
 
-  const [result] = await pool.query('INSERT INTO facilities SET ?', [input]);
-  const [rows] = await pool.query('SELECT * FROM facilities WHERE facility_id = ?', [String(result.insertId)]);
-  return ok(res, toFacility(rows[0]), 'Đã thêm phòng', 201);
+  const photo = await preparePhoto(body.photoBase64);
+  const facility = await withTransaction(async (conn) => {
+    const [result] = await conn.query('INSERT INTO facilities SET ?', [input]);
+    const id = String(result.insertId);
+    await savePhoto(conn, id, photo);
+    return readFacility(conn, id);
+  });
+  return ok(res, facility, 'Đã thêm phòng', 201);
 }
 
 // AD04 PATCH /api/admin/facilities/:facilityId
@@ -122,9 +153,9 @@ async function updateFacility(req, res) {
   const facilityId = parseId(req.params.facilityId, 'facilityId');
   const body = readBody(req.body, FACILITY_FIELDS);
   const changes = readFacilityFields(body);
-  if (Object.keys(changes).length === 0) throw badRequest('Cần ít nhất một trường để cập nhật');
+  if (body.photoBase64 === undefined && Object.keys(changes).length === 0) throw badRequest('Cần ít nhất một trường để cập nhật');
 
-  const data = await applyFacilityChanges(facilityId, () => changes);
+  const data = await applyFacilityChanges(facilityId, () => changes, await preparePhoto(body.photoBase64));
   return ok(res, data, 'Đã cập nhật phòng');
 }
 
@@ -143,7 +174,7 @@ async function deactivateFacility(req, res) {
 
 // Shared by AD04 and DELETE. getChanges(currentRow) returns { column: value } to apply.
 // Returns { facility, affectedBookings }.
-async function applyFacilityChanges(facilityId, getChanges) {
+async function applyFacilityChanges(facilityId, getChanges, photo) {
   return withTransaction(async (conn) => {
     // Same lock as booking creation, so "stop room" and "create booking" never interleave
     const [rows] = await conn.query('SELECT * FROM facilities WHERE facility_id = ? FOR UPDATE', [facilityId]);
@@ -170,9 +201,9 @@ async function applyFacilityChanges(facilityId, getChanges) {
       affectedBookings = booked.map(toAdminBooking);
     }
 
-    const [updated] = await conn.query('SELECT * FROM facilities WHERE facility_id = ?', [facilityId]);
-    return { facility: toFacility(updated[0]), affectedBookings };
+    await savePhoto(conn, facilityId, photo);
+    return { facility: await readFacility(conn, facilityId), affectedBookings };
   });
 }
 
-module.exports = { listFacilities, getFacility, createFacility, updateFacility, deactivateFacility };
+module.exports = { listFacilities, getFacility, getPhoto, createFacility, updateFacility, deactivateFacility };

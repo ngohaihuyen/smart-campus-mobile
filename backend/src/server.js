@@ -2,6 +2,7 @@ require('dotenv').config({ quiet: true });
 const os = require('os');
 const app = require('./app');
 const pool = require('./config/db');
+const { ensurePhotoTable } = require('./config/facilityPhotos');
 
 const PORT = Number(process.env.PORT || 3000);
 
@@ -20,6 +21,7 @@ async function start() {
   }
   try {
     await pool.query('SELECT 1'); // fail fast if MySQL is not reachable
+    await ensurePhotoTable(pool);
     console.log('Connected to MySQL');
   } catch (err) {
     console.error('Cannot connect to MySQL:', err.message);

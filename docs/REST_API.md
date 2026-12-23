@@ -18,7 +18,7 @@ xét duyệt, thêm/sửa/ngừng hoạt động phòng như nhóm đã thống 
 | grouppjfacilitybooking.drawio, trang API Catalog | Tham khảo đường dẫn và quyền của các API Admin |
 
 Quyết định mới của người dùng và schema đã chốt ưu tiên hơn nội dung cũ nhắc STAFF.
-Backend mới chỉ dùng 3 bảng `users`, `facilities`, `bookings`.
+Backend dùng các bảng `users`, `facilities`, `bookings` và `facility_photos`.
 Web cũ chỉ tham khảo cách chia nhóm, điều kiện overlap và tình huống kiểm thử;
 không sao chép code backend web.
 
@@ -118,6 +118,7 @@ Teacher/Admin được cấp tài khoản bằng quy trình quản trị riêng;
   "location": "Tầng 1, nhà A",
   "capacity": 30,
   "description": "Phòng học nhóm",
+  "photoVersion": null,
   "accessPolicy": "ALL",
   "operationalStatus": "ACTIVE",
   "unavailableReason": null,
@@ -167,6 +168,7 @@ Khi ghi `data = Booking/Facility/User`, toàn bộ trường của mẫu mục 3
 | A02 | POST | /api/auth/login | Public |
 | F01 | GET | /api/facilities | Đã đăng nhập |
 | F02 | GET | /api/facilities/{facilityId} | Đã đăng nhập |
+| F03 | GET | /api/facilities/{facilityId}/photo | Đã đăng nhập |
 | B01 | GET | /api/bookings/availability | Đã đăng nhập |
 | B02 | POST | /api/bookings | STUDENT, TEACHER |
 | B03 | GET | /api/bookings/my | STUDENT, TEACHER |
@@ -182,7 +184,7 @@ Khi ghi `data = Booking/Facility/User`, toàn bộ trường của mẫu mục 3
 `POST /api/auth/register`. Không cần JWT.
 
 ```json
-{"fullName":"Nguyễn An","email":"student1@example.test","password":"CampusDemo123!"}
+{"fullName":"Nguyễn An","email":"student1@example.test","password":"<your-password>"}
 ```
 
 Trường bắt buộc: fullName (1–150 ký tự sau trim), email (đúng định dạng, tối đa 254),
@@ -198,7 +200,7 @@ Lỗi: **400 VALIDATION_ERROR** (bao gồm gửi role), **409 EMAIL_EXISTS**.
 `POST /api/auth/login`. Không cần JWT.
 
 ```json
-{"email":"student1@example.test","password":"CampusDemo123!"}
+{"email":"student1@example.test","password":"<your-password>"}
 ```
 
 Backend tìm email, so sánh bcrypt; dùng cùng thông báo khi sai email hoặc mật khẩu.
@@ -251,6 +253,14 @@ Phản hồi: **200**, `data = Facility`, ví dụ đầy đủ tại mục 3.
 UNAVAILABLE vẫn trả chi tiết cùng lý do, không tự chuyển thành 404.
 Lỗi: **400 VALIDATION_ERROR** (ID sai định dạng), **401 UNAUTHORIZED**,
 **404 FACILITY_NOT_FOUND**.
+
+### F03 Ảnh phòng
+
+Khi `photoVersion` khác null, gọi `GET /api/facilities/1/photo?size=cover&version={photoVersion}`
+với Bearer token. Chọn `size=thumbnail` cho ảnh vuông 200 px hoặc `cover` (mặc định) cho ảnh bìa.
+Thành công trả trực tiếp dữ liệu `image/jpeg`. Lỗi trả JSON như các API khác.
+Nếu chưa có ảnh hoặc phiên bản được yêu cầu đã thay đổi, trả **404 PHOTO_NOT_FOUND**.
+Ứng dụng dùng biểu tượng mặc định khi không có ảnh và lấy phiên bản mới khi tải lại phòng.
 
 ### B01 Xem giờ trống
 
@@ -413,6 +423,12 @@ operationalStatus mặc định ACTIVE nếu thiếu. unavailableReason/unavaila
 tùy chọn, kiểm tra theo mục 5; note tối đa 255 ký tự.
 Không nhận equipment, categoryId, imageUrl hoặc facilityId tự chọn.
 
+AD03 và AD04 nhận thêm `photoBase64` tùy chọn. Ứng dụng chuyển ảnh được chọn thành JPEG,
+tối đa 1 MiB trước khi mã hóa Base64, không có tiền tố data URI. Giới hạn JSON là 2 MiB.
+Backend kiểm tra ảnh, loại bỏ metadata, tạo ảnh bìa và ảnh thu nhỏ rồi lưu cùng phòng
+trong một transaction. Ảnh sai định dạng hoặc vượt giới hạn trả **400 INVALID_PHOTO**.
+Phản hồi chỉ chứa `photoVersion`, không kèm dữ liệu ảnh.
+
 Phản hồi: **201**, `data = Facility`.
 Lỗi: **400 VALIDATION_ERROR**, **401 UNAUTHORIZED**, **403 FORBIDDEN**.
 Không áp đặt tên phòng UNIQUE hoặc sức chứa tối đa 300 như web cũ.
@@ -421,7 +437,8 @@ Không áp đặt tên phòng UNIQUE hoặc sức chứa tối đa 300 như web 
 
 `PATCH /api/admin/facilities/1`. Chỉ ADMIN.
 Nhận ít nhất một trường của AD03, không nhận ID hoặc createdAt/updatedAt.
-Trường thiếu được giữ nguyên; NULL chỉ được dùng cho description và metadata ngừng hoạt động.
+Trường thiếu được giữ nguyên. Gửi `"photoBase64": null` để gỡ ảnh. Các trường khác
+chỉ nhận NULL đối với description và metadata ngừng hoạt động.
 Backend kiểm tra **trạng thái cuối cùng sau khi gộp** với dòng đang có.
 
 Ví dụ ngừng phòng:

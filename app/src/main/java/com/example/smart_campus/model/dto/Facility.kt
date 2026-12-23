@@ -12,7 +12,8 @@ data class Facility(
     val unavailableReason: String? = null, // "CLEANING", "MAINTENANCE", "OTHER"
     val unavailableNote: String? = null,
     val createdAt: String,
-    val updatedAt: String
+    val updatedAt: String,
+    val photoVersion: String? = null
 )
 
 data class CreateFacilityRequest(
@@ -24,7 +25,8 @@ data class CreateFacilityRequest(
     val accessPolicy: String, // "ALL" or "TEACHER_ONLY"
     val operationalStatus: String = "ACTIVE",
     val unavailableReason: String? = null,
-    val unavailableNote: String? = null
+    val unavailableNote: String? = null,
+    val photoBase64: String? = null
 )
 
 data class FacilityMutationResponse(

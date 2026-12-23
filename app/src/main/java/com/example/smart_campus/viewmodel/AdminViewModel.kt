@@ -97,7 +97,7 @@ internal class AdminViewModel(
     }
 
     fun save(original: Facility?, candidate: AdminFacility) = submit(AdminCompletion.Saved) { old ->
-        updatedRooms(old, repository.save(original, candidate.request()))
+        updatedRooms(old, repository.save(original, candidate.request(), candidate.removePhoto))
     }
 
     fun deactivate(id: String) = submit(AdminCompletion.Closed) { old ->

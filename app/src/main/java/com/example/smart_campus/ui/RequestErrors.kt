@@ -24,6 +24,7 @@ internal fun Throwable.userMessage(request: Request): String {
         return if (write) request.fallback else "Check your internet connection."
     }
     return when (api?.code) {
+        "INVALID_PHOTO" -> "Could not save this photo. Choose another image and try again."
         "INVALID_CREDENTIALS" -> "Incorrect email or password. Please try again."
         "UNAUTHORIZED" -> "Your session expired. Please sign in again."
         "FORBIDDEN" -> if (request == Request.LOGIN) "Use an active campus account with an accepted email domain."

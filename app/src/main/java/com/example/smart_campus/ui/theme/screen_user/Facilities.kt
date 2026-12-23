@@ -1,5 +1,6 @@
 package com.example.smart_campus.ui.theme.screen_user
 
+import com.example.smart_campus.ui.FacilityPhoto
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -665,13 +666,11 @@ private fun UserFacilityCard(
         shadowElevation = 6.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Khung ảnh bìa phòng (Có thể thay bằng AsyncImage / Image painterResource khi gắn ảnh thật)
-            Box(
+            FacilityPhoto(facility.id, facility.photoVersion, facility.name,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(145.dp)
                     .background(facility.coverTint),
-                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Apartment,

@@ -157,6 +157,30 @@ class AdminIntegrationTest {
         assertFalse(patch.has("capacity"))
     }
 
+    @Test fun photoIsOnlySentWhenSelectedOrExplicitlyRemoved() = runBlocking {
+        val requests = mutableListOf<Request>()
+        val original = room.copy(photoVersion = "v1")
+        val repo = repository {
+            requests += it
+            if (it.method == "POST") original else FacilityMutationResponse(original, emptyList())
+        }
+        val editor = original.adminRow()
+        assertEquals("v1", editor.photoVersion)
+        repo.save(null, editor.copy(newPhotoBase64 = "jpeg1").request())
+        repo.save(original, editor.copy(capacity = 25).request())
+        repo.save(original, editor.copy(newPhotoBase64 = "jpeg2").request())
+        repo.save(original, editor.request(), removePhoto = true)
+        repo.save(original, editor.request())
+        assertEquals(4, requests.size)
+        val bodies = requests.map { it.json() }
+        assertEquals("jpeg1", bodies[0]["photoBase64"].asString)
+        assertEquals(setOf("capacity"), bodies[1].keySet())
+        assertEquals(setOf("photoBase64"), bodies[2].keySet())
+        assertEquals("jpeg2", bodies[2]["photoBase64"].asString)
+        assertTrue(bodies[3]["photoBase64"].isJsonNull)
+        assertTrue(bodies.none { it.has("photoVersion") })
+    }
+
     @Test fun doubleTapOnlySendsOneReviewAndConflictRefreshesQueue() = runBlocking {
         val writes = AtomicInteger()
         val repo = repository { req ->

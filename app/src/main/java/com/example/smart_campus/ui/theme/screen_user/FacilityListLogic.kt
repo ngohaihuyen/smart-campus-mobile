@@ -15,7 +15,8 @@ data class UserFacilityUiModel(
     val isAvailableToday: Boolean = true,      // operationalStatus == ACTIVE
     val coverTint: Color = Color(0xFFD9E6E8),
     val teacherOnly: Boolean = false,          // accessPolicy == TEACHER_ONLY
-    val statusNote: String? = null             // lý do khi phòng UNAVAILABLE
+    val statusNote: String? = null,            // lý do khi phòng UNAVAILABLE
+    val photoVersion: String? = null,
 )
 
 // Nhãn bộ lọc trên màn Facilities
@@ -64,6 +65,7 @@ fun Facility.toUiModel(): UserFacilityUiModel {
     val active = operationalStatus == "ACTIVE"
     return UserFacilityUiModel(
         id = facilityId,
+        photoVersion = photoVersion,
         name = name,
         category = facilityTypeLabel(type),
         capacity = capacity,

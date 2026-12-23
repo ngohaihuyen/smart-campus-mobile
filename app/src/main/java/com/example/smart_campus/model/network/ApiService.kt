@@ -41,6 +41,14 @@ interface ApiService {
         @Path("facilityId") facilityId: String
     ): Response<ApiResponse<Facility>>
 
+    @Streaming
+    @GET("facilities/{facilityId}/photo")
+    suspend fun getFacilityPhoto(
+        @Path("facilityId") facilityId: String,
+        @Query("version") version: String,
+        @Query("size") size: String,
+    ): Response<okhttp3.ResponseBody>
+
     // ==================== BOOKINGS (USER) ====================
 
     // B01: Xem khung giờ trống/đã đặt theo ngày campus (YYYY-MM-DD)
