@@ -3,7 +3,6 @@ package com.example.smart_campus.data.repository
 import com.example.smart_campus.model.Role
 import com.example.smart_campus.model.dto.*
 import com.example.smart_campus.model.network.ApiService
-import com.example.smart_campus.model.network.RetrofitClient
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonObject
 import kotlinx.coroutines.async
@@ -19,14 +18,8 @@ internal class AdminRepository(private val api: ApiService) {
 
     suspend fun load(): AdminData = coroutineScope {
         val facilities = async { rooms.getAllFacilities().getOrThrow() }
-        val bookings = mutableListOf<Booking>()
-        var page = 1
-        while (true) {
-            val batch = api.getAllBookings(page = page, limit = 100).checked()
-            check(batch.isExpectedPage(page, bookings.size)) { "Invalid booking page." }
-            bookings += batch.items
-            if (bookings.size == batch.total) break
-            page++
+        val bookings = allPages("Invalid booking page.") { page ->
+            api.getAllBookings(page = page, limit = PAGE_SIZE).adminData()
         }
         AdminData(bookings.distinctBy { it.bookingId }, facilities.await().distinctBy { it.facilityId })
     }
@@ -34,7 +27,7 @@ internal class AdminRepository(private val api: ApiService) {
     // Fetch profiles only while the admin directory is open.
     suspend fun accounts(search: String, role: Role?, page: Int): PageResponse<User> {
         require(role != Role.UNKNOWN && page > 0)
-        val data = api.getAdminUsers(search.trim().ifEmpty { null }, role?.name, page, 20).checked()
+        val data = api.getAdminUsers(search.trim().ifEmpty { null }, role?.name, page, 20).adminData()
         check(data.page == page && data.limit == 20 && data.total >= 0 &&
             data.items.size <= data.limit && data.items.distinctBy { it.userId }.size == data.items.size &&
             data.items.all {
@@ -48,13 +41,13 @@ internal class AdminRepository(private val api: ApiService) {
         val reason = rejection?.trim()
         require(reason == null || reason.length in 1..500) { "Enter a rejection reason of 1 to 500 characters." }
         val status = if (reason == null) "APPROVED" else "REJECTED"
-        val result = api.reviewBookingStatus(id, ReviewBookingRequest(status, reason)).checked()
+        val result = api.reviewBookingStatus(id, ReviewBookingRequest(status, reason)).adminData()
         check(result.bookingId == id && result.status == status) { "Could not verify the review. Refresh bookings." }
         return result
     }
 
     suspend fun save(original: Facility?, form: CreateFacilityRequest): FacilityMutationResponse {
-        if (original == null) return FacilityMutationResponse(api.createFacility(form).checked(), emptyList())
+        if (original == null) return FacilityMutationResponse(api.createFacility(form).adminData(), emptyList())
 
         // PATCH only edited fields. Explicit null clears notes/description and reopens a room.
         // Do not enable serializeNulls globally: approvals must omit rejectionReason.
@@ -69,17 +62,12 @@ internal class AdminRepository(private val api: ApiService) {
         }
         if (changes.size() == 0) return FacilityMutationResponse(original, emptyList())
         val body = changes.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-        return api.updateFacility(original.facilityId, body).checked()
+        return api.updateFacility(original.facilityId, body).adminData()
     }
 
-    suspend fun deactivate(id: String) = api.deactivateFacility(id).checked()
+    suspend fun deactivate(id: String) = api.deactivateFacility(id).adminData()
 
-    private fun <T> Response<ApiResponse<T>>.checked(): T {
-        if (isSuccessful) body()?.takeIf { it.success }?.data?.let { return it }
-        val envelope = if (isSuccessful) body() else RetrofitClient.parseError(this)
-        throw ApiException(code(), envelope?.error?.code, envelope?.message?.takeIf { it.isNotBlank() }
-            ?: "Invalid server response (HTTP ${code()})")
-    }
+    private fun <T> Response<ApiResponse<T>>.adminData(): T = checked("Invalid server response (HTTP ${code()})")
 
     private companion object {
         val patchGson = GsonBuilder().serializeNulls().create()

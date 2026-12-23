@@ -1,7 +1,7 @@
 package com.example.smart_campus.ui
 
 import com.example.smart_campus.data.repository.ApiException
-import com.example.smart_campus.data.repository.FacilityRepository
+import com.example.smart_campus.data.repository.CONNECTION_ERROR
 import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,7 +10,7 @@ import org.junit.Test
 
 class RequestErrorsTest {
     @Test fun networkAndMalformedDataAreDifferent() {
-        val offline = ApiException(null, null, FacilityRepository.CONNECTION_ERROR, IOException("timeout"))
+        val offline = ApiException(null, null, CONNECTION_ERROR, IOException("timeout"))
         assertTrue(offline.userMessage(Request.SCHEDULE).contains("connection"))
         assertEquals(Request.SCHEDULE.fallback, ApiException(null, null, "Malformed JSON").userMessage(Request.SCHEDULE))
     }

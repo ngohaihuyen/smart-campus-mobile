@@ -21,47 +21,31 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
-import com.example.smart_campus.data.repository.AdminRepository
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.smart_campus.model.Role
-import com.example.smart_campus.model.dto.PageResponse
 import com.example.smart_campus.model.dto.User
-import com.example.smart_campus.ui.Request
 import com.example.smart_campus.ui.RetryPanel
-import com.example.smart_campus.ui.userMessage
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
+import com.example.smart_campus.viewmodel.AccountsUiState
+import com.example.smart_campus.viewmodel.AdminViewModel
 
 private val roles = listOf(null, Role.STUDENT, Role.TEACHER, Role.ADMIN)
 private fun Role?.label() = this?.name?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "All"
 
 @Composable
-internal fun AdminAccountsScreen(repository: AdminRepository, adminId: String, onBack: () -> Unit) {
+internal fun AdminAccountsScreen(vm: AdminViewModel, adminId: String, onBack: () -> Unit) {
     var search by rememberSaveable { mutableStateOf("") }
     var role by rememberSaveable { mutableStateOf<Role?>(null) }
     var page by rememberSaveable { mutableIntStateOf(1) }
     var refresh by remember { mutableIntStateOf(0) }
     val query = search.trim()
-    var result by remember(query, role, page, refresh) { mutableStateOf<PageResponse<User>?>(null) }
-    var error by remember(query, role, page, refresh) { mutableStateOf<String?>(null) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(repository, lifecycle, query, role, page, refresh) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            try {
-                if (query.isNotEmpty()) delay(300)
-                val response = repository.accounts(query, role, page)
-                if (page > 1 && response.items.isEmpty()) page = 1
-                else result = response
-                error = null
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                result = null
-                error = e.userMessage(Request.ACCOUNTS)
-            }
-        }
+    val state = key(vm, query, role, page, refresh) {
+        val requests = remember { vm.accounts(query, role, page) }
+        requests.collectAsStateWithLifecycle(
+            initialValue = AccountsUiState.Loading,
+            minActiveState = Lifecycle.State.RESUMED,
+        ).value
     }
+    if (state == AccountsUiState.ResetPage) LaunchedEffect(Unit) { page = 1 }
     Column(Modifier.fillMaxSize().imePadding()) {
         Box(Modifier.background(AdminColors.Teal)) { AdminCompactHeader("Accounts", onBack) }
         LazyColumn(
@@ -98,8 +82,8 @@ internal fun AdminAccountsScreen(repository: AdminRepository, adminId: String, o
                     }
                 }
             }
-            val accounts = result
-            val message = error
+            val accounts = (state as? AccountsUiState.Loaded)?.accounts
+            val message = (state as? AccountsUiState.Error)?.message
             when {
                 message != null -> item {
                     RetryPanel(message, { refresh++ }, accent = AdminColors.Blue)

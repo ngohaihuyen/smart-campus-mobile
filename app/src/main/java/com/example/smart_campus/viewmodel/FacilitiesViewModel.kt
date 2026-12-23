@@ -2,10 +2,7 @@ package com.example.smart_campus.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.smart_campus.data.repository.FacilityRepository
-import com.example.smart_campus.model.network.RetrofitClient
 import com.example.smart_campus.ui.Request
 import com.example.smart_campus.ui.theme.screen_user.UserFacilityUiModel
 import com.example.smart_campus.ui.theme.screen_user.toUiModel
@@ -44,16 +41,6 @@ class FacilitiesViewModel(
                 onSuccess = { list -> FacilitiesUiState.Success(list.map { it.toUiModel() }) },
                 onFailure = { e -> FacilitiesUiState.Error(e.userMessage(Request.FACILITIES)) },
             )
-        }
-    }
-
-    companion object {
-        val Factory = viewModelFactory {
-            initializer {
-                FacilitiesViewModel(
-                    repository = FacilityRepository(RetrofitClient.apiService),
-                )
-            }
         }
     }
 }

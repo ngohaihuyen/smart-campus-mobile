@@ -92,7 +92,7 @@ class FacilityRepositoryTest {
         val error = FacilityRepository(api).getAllFacilities().exceptionOrNull() as ApiException
 
         assertNull(error.httpCode)
-        assertEquals(FacilityRepository.CONNECTION_ERROR, error.message)
+        assertEquals(CONNECTION_ERROR, error.message)
     }
 
     // ---------- Fake ApiService: chỉ getFacilities được dùng ----------

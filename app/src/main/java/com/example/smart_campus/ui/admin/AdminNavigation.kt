@@ -19,16 +19,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
-import com.example.smart_campus.data.repository.AdminRepository
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.smart_campus.model.User
 import com.example.smart_campus.model.dto.Facility
-import com.example.smart_campus.model.network.RetrofitClient
 import com.example.smart_campus.ui.BookingHistoryScreen
+import com.example.smart_campus.ui.RefreshWhileVisible
 import com.example.smart_campus.ui.RetryPanel
-import kotlinx.coroutines.delay
+import com.example.smart_campus.viewmodel.AdminCompletion
+import com.example.smart_campus.viewmodel.AdminViewModel
+import com.example.smart_campus.viewmodel.CampusViewModels
+import com.example.smart_campus.viewmodel.adminRow
 import kotlinx.coroutines.launch
 
 enum class AdminTab { HOME, BOOKING, FACILITIES, PROFILE }
@@ -38,6 +40,7 @@ private enum class AdminPage { HOME, BOOKING, FACILITIES, PROFILE, BOOKING_DETAI
 fun AdminNavigation(
     user: User,
     onLogout: () -> Unit,
+    owner: ViewModelStoreOwner,
     modifier: Modifier = Modifier,
     startTab: AdminTab = AdminTab.HOME
 ) {
@@ -57,8 +60,8 @@ fun AdminNavigation(
     var selectedBookingId by rememberSaveable(user.id) { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<Facility?>(null) }
     val scope = rememberCoroutineScope()
-    val repository = remember(user.id) { AdminRepository(RetrofitClient.apiService) }
-    val store = remember(repository) { AdminStore(repository, scope) }
+    val vm: AdminViewModel = viewModel(viewModelStoreOwner = owner, key = user.id, factory = CampusViewModels.admin)
+    val state by vm.uiState.collectAsStateWithLifecycle()
     val feedback = remember { SnackbarHostState() }
     fun confirm(message: String) {
         scope.launch {
@@ -66,22 +69,25 @@ fun AdminNavigation(
             feedback.showSnackbar(message)
         }
     }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(store, lifecycle, page) {
-        if (page == AdminPage.PROFILE || page == AdminPage.ADD_FACILITY || page == AdminPage.ACCOUNTS) return@LaunchedEffect
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) {
-                store.refresh()
-                delay(60_000)
-            }
-        }
+    if (page != AdminPage.PROFILE && page != AdminPage.ADD_FACILITY && page != AdminPage.ACCOUNTS) {
+        key(page) { RefreshWhileVisible(vm::refresh) }
     }
 
-    fun review(id: String, reason: String?) {
-        store.review(id, reason) {
-            if (page == AdminPage.BOOKING_DETAIL) page = AdminPage.BOOKING
-            confirm(if (reason == null) "Booking #$id approved" else "Booking #$id declined")
+    LaunchedEffect(state.completion) {
+        when (val completed = state.completion) {
+            null -> return@LaunchedEffect
+            is AdminCompletion.Reviewed -> {
+                if (page == AdminPage.BOOKING_DETAIL) page = AdminPage.BOOKING
+                confirm(if (completed.approved) "Booking #${completed.id} approved" else "Booking #${completed.id} declined")
+            }
+            AdminCompletion.Saved -> {
+                confirm("Facility saved")
+                editing = null
+                page = AdminPage.FACILITIES
+            }
+            AdminCompletion.Closed -> confirm("Facility closed")
         }
+        vm.consumeCompletion()
     }
 
     val mainTab = when (page) {
@@ -100,7 +106,7 @@ fun AdminNavigation(
     Scaffold(modifier = modifier.background(AdminColors.Teal).statusBarsPadding(), containerColor = AdminColors.Background,
         snackbarHost = { SnackbarHost(feedback) },
         bottomBar = { AdminBottomBar(mainTab) { tab ->
-            if (tab == mainTab && parent == null) store.refresh()
+            if (tab == mainTab && parent == null) vm.refresh()
             page = when (tab) {
                 AdminTab.HOME -> AdminPage.HOME
                 AdminTab.BOOKING -> AdminPage.BOOKING
@@ -110,23 +116,23 @@ fun AdminNavigation(
         } }
     ) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
-            val current = store.snapshot
+            val current = state.snapshot
             if (page == AdminPage.PROFILE) {
                 AdminProfileScreen(user, onLogout)
                 return@Column
             }
             if (page == AdminPage.ACCOUNTS) {
-                AdminAccountsScreen(repository, user.id, onBack = { page = AdminPage.HOME })
+                AdminAccountsScreen(vm, user.id, onBack = { page = AdminPage.HOME })
                 return@Column
             }
-            store.loadError?.let { error ->
+            state.loadError?.let { error ->
                 RetryPanel(
                     if (current == null) error else "$error Showing previously loaded data.",
-                    store::refresh, Modifier.padding(12.dp), AdminColors.Blue
+                    vm::refresh, Modifier.padding(12.dp), AdminColors.Blue
                 )
             }
             if (current == null) {
-                if (store.loadError == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (state.loadError == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
                 return@Column
@@ -141,21 +147,21 @@ fun AdminNavigation(
                 AdminPage.BOOKING -> AdminBookingScreen(
                     bookings = bookings,
                     onOpenDetail = { selectedBookingId = it; page = AdminPage.BOOKING_DETAIL },
-                    onApprove = { review(it, null) },
-                    onReject = ::review,
+                    onApprove = { vm.review(it, null) },
+                    onReject = vm::review,
                     onOpenHistory = { page = AdminPage.BOOKING_HISTORY }
                 )
                 AdminPage.BOOKING_HISTORY -> BookingHistoryScreen(
                     admin = true,
                     bookings = current.data.bookings,
                     onBack = { page = AdminPage.BOOKING },
-                    onRefresh = store::refresh
+                    onRefresh = vm::refresh
                 ) { entry, close ->
                     AdminBookingDetailScreen(
                         booking = bookings.firstOrNull { it.id == entry.bookingId },
                         onBack = close,
-                        onApprove = { review(it, null) },
-                        onReject = ::review
+                        onApprove = { vm.review(it, null) },
+                        onReject = vm::review
                     )
                 }
                 AdminPage.FACILITIES -> AdminFacilitiesScreen(
@@ -165,30 +171,24 @@ fun AdminNavigation(
                         editing = current.data.facilities.first { it.facilityId == row.id }
                         page = AdminPage.ADD_FACILITY
                     },
-                    onDeactivate = { id -> store.deactivate(id) { confirm("Facility closed") } }
+                    onDeactivate = vm::deactivate
                 )
                 AdminPage.PROFILE, AdminPage.ACCOUNTS -> Unit
                 AdminPage.BOOKING_DETAIL -> AdminBookingDetailScreen(
                     booking = bookings.firstOrNull { it.id == selectedBookingId },
                     onBack = { page = AdminPage.BOOKING },
-                    onApprove = { review(it, null) },
-                    onReject = ::review
+                    onApprove = { vm.review(it, null) },
+                    onReject = vm::review
                 )
                 AdminPage.ADD_FACILITY -> AdminAddFacilityScreen(
                     onBack = { page = AdminPage.FACILITIES },
                     initialFacility = editing?.adminRow(),
-                    onSave = { candidate ->
-                        store.save(editing, candidate) {
-                            confirm("Facility saved")
-                            editing = null
-                            page = AdminPage.FACILITIES
-                        }
-                    }
+                    onSave = { candidate -> vm.save(editing, candidate) }
                 )
             }
         }
     }
-    if (store.saving) {
+    if (state.saving) {
         Dialog(onDismissRequest = {}) {
             Surface(shape = MaterialTheme.shapes.large) {
                 Row(
@@ -201,8 +201,8 @@ fun AdminNavigation(
             }
         }
     } else {
-        store.notice?.let { (title, message) ->
-            AdminInfoDialog(title, message) { store.notice = null }
+        state.notice?.let { (title, message) ->
+            AdminInfoDialog(title, message) { vm.dismissNotice() }
         }
     }
 }

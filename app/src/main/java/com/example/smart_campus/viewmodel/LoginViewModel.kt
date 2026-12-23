@@ -1,11 +1,11 @@
 package com.example.smart_campus.viewmodel
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.smart_campus.data.local.SessionState
 import com.example.smart_campus.data.repository.AuthRepository
-import com.example.smart_campus.model.network.RetrofitClient
 import com.example.smart_campus.ui.Request
 import com.example.smart_campus.ui.userMessage
 import kotlinx.coroutines.Job
@@ -37,9 +37,21 @@ class LoginViewModel(
     val session = repository.session
     private var checking: Job? = null
 
+    // The admin tabs share one store across rotations. Clear it even on a background 401.
+    internal val signedInOwner: ViewModelStoreOwner = object : ViewModelStoreOwner {
+        override val viewModelStore = ViewModelStore()
+    }
+
     init {
+        viewModelScope.launch {
+            session.collect { state ->
+                if (state !is SessionState.LoggedIn) signedInOwner.viewModelStore.clear()
+            }
+        }
         restore()
     }
+
+    override fun onCleared() = signedInOwner.viewModelStore.clear()
 
     fun restore() {
         if (checking?.isActive == true) return
@@ -82,16 +94,6 @@ class LoginViewModel(
     fun onStateHandled() {
         if (_uiState.value is LoginUiState.Success || _uiState.value is LoginUiState.Error) {
             _uiState.value = LoginUiState.Idle
-        }
-    }
-
-    companion object {
-        val Factory = viewModelFactory {
-            initializer {
-                LoginViewModel(
-                    repository = AuthRepository(RetrofitClient.apiService, RetrofitClient.sessions),
-                )
-            }
         }
     }
 }

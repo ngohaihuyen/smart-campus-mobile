@@ -2,13 +2,10 @@ package com.example.smart_campus.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.smart_campus.data.repository.BookingRepository
 import com.example.smart_campus.data.repository.FacilityRepository
 import com.example.smart_campus.model.dto.Booking
 import com.example.smart_campus.model.dto.Facility
-import com.example.smart_campus.model.network.RetrofitClient
 import com.example.smart_campus.ui.theme.screen_user.UserFacilityUiModel
 import com.example.smart_campus.ui.theme.screen_user.campusDay
 import com.example.smart_campus.ui.theme.screen_user.campusMinuteOfDay
@@ -18,7 +15,6 @@ import com.example.smart_campus.ui.theme.screen_user.upcomingRange
 import com.example.smart_campus.ui.theme.screen_user.toUiModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -75,22 +71,8 @@ class DashboardViewModel(
     }
 
     internal suspend fun fetch(): DashboardUiState = withContext(Dispatchers.Default) {
-        val rooms = async { facilities.getAllFacilities() }
-        val mine = bookings.getMyBookings()
-        // Keep the working part of the dashboard if only one endpoint fails.
-        dashboardFor(userId, mine.getOrNull(), rooms.await().getOrNull(), now())
-    }
-
-    companion object {
-        fun factory(userId: String) = viewModelFactory {
-            initializer {
-                DashboardViewModel(
-                    userId,
-                    BookingRepository(RetrofitClient.apiService),
-                    FacilityRepository(RetrofitClient.apiService),
-                )
-            }
-        }
+        val data = loadUserBookingData(bookings, facilities)
+        dashboardFor(userId, data.bookings.getOrNull(), data.facilities, now())
     }
 }
 
@@ -101,7 +83,7 @@ internal fun dashboardFor(
     now: Long,
 ): DashboardUiState {
     val rooms = facilities?.associateBy { it.facilityId }
-    val mine = bookings?.filter { it.userId == userId }?.distinctBy { it.bookingId }
+    val mine = bookings?.forUser(userId)
     val summary = mine?.let { rows ->
         // B03 is sorted by creation time, not the scheduled start time.
         val upcoming = rows.mapNotNull { booking ->

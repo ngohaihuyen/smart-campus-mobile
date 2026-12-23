@@ -46,19 +46,6 @@ import com.example.smart_campus.viewmodel.FreeRoomsState
 import com.example.smart_campus.viewmodel.RoomSearch
 import kotlinx.coroutines.delay
 
-data class UserFacilityUiModel(
-    val id: String,
-    val name: String,
-    val category: String,
-    val capacity: Int,
-    val location: String,
-    val description: String,
-    val isAvailableToday: Boolean = true,      // operationalStatus == ACTIVE
-    val coverTint: Color = Color(0xFFD9E6E8),
-    val teacherOnly: Boolean = false,          // accessPolicy == TEACHER_ONLY
-    val statusNote: String? = null             // lý do khi phòng UNAVAILABLE
-)
-
 @Composable
 fun UserFacilitiesScreen(
     userName: String,

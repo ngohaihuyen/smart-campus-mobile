@@ -29,11 +29,13 @@ import com.example.smart_campus.notifications.BookingLink
 import com.example.smart_campus.notifications.clearBookingNotifications
 import com.example.smart_campus.notifications.rememberBookingNotifications
 import com.example.smart_campus.ui.CampusDialog
+import com.example.smart_campus.ui.RefreshWhileVisible
 import com.example.smart_campus.ui.RetryPanel
 import com.example.smart_campus.ui.admin.AdminNavigation
 import com.example.smart_campus.ui.theme.ScreenBgGray
 import com.example.smart_campus.viewmodel.AvailabilityUiState
 import com.example.smart_campus.viewmodel.BookingResult
+import com.example.smart_campus.viewmodel.CampusViewModels
 import com.example.smart_campus.viewmodel.DashboardViewModel
 import com.example.smart_campus.viewmodel.FacilitiesViewModel
 import com.example.smart_campus.viewmodel.FacilityDetailsViewModel
@@ -42,7 +44,6 @@ import com.example.smart_campus.viewmodel.LoginUiState
 import com.example.smart_campus.viewmodel.LoginViewModel
 import com.example.smart_campus.viewmodel.MyBookingsViewModel
 import com.example.smart_campus.viewmodel.RoomSearch
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // Định nghĩa danh sách đường dẫn (Routes) của ứng dụng
@@ -69,7 +70,7 @@ sealed class AppRoute(val route: String) {
 
 @Composable
 internal fun AppNavGraph(link: BookingLink?, onLinkConsumed: () -> Unit) {
-    val vm: LoginViewModel = viewModel(factory = LoginViewModel.Factory)
+    val vm: LoginViewModel = viewModel(factory = CampusViewModels.login)
     val session by vm.session.collectAsStateWithLifecycle()
     val loginState by vm.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -124,7 +125,7 @@ internal fun AppNavGraph(link: BookingLink?, onLinkConsumed: () -> Unit) {
         }
         is SessionState.LoggedIn -> key(state.user.id, state.user.role) {
             if (state.user.role == Role.ADMIN) {
-                AdminNavigation(user = state.user, onLogout = vm::logout)
+                AdminNavigation(user = state.user, onLogout = vm::logout, owner = vm.signedInOwner)
             } else {
                 UserNavigation(
                     user = state.user,
@@ -219,7 +220,7 @@ private fun FacilityDetailsRoute(
     val context = LocalContext.current
     val detailsViewModel: FacilityDetailsViewModel = viewModel(
         key = "facility_details_$facilityId",
-        factory = FacilityDetailsViewModel.factory(facilityId, onBookingChanged, search)
+        factory = CampusViewModels.facilityDetails(facilityId, onBookingChanged, search)
     )
     RefreshWhileVisible(detailsViewModel::refresh)
     val selectedDay by detailsViewModel.selectedDay.collectAsStateWithLifecycle()
@@ -289,7 +290,7 @@ private fun UserMainScreen(
     val feedback = remember { SnackbarHostState() }
     val myBookingsViewModel: MyBookingsViewModel = viewModel(
         key = "bookings_${user.id}",
-        factory = MyBookingsViewModel.factory(user.id, onBookingChanged)
+        factory = CampusViewModels.myBookings(user.id, onBookingChanged)
     )
     val message by myBookingsViewModel.message.collectAsStateWithLifecycle()
     LaunchedEffect(message) {
@@ -369,7 +370,7 @@ private fun UserMainScreen(
                 val scope = rememberCoroutineScope()
                 val dashboard: DashboardViewModel = viewModel(
                     key = "dashboard_${user.id}",
-                    factory = DashboardViewModel.factory(user.id)
+                    factory = CampusViewModels.dashboard(user.id)
                 )
                 val state by dashboard.uiState.collectAsStateWithLifecycle()
                 LifecycleResumeEffect(dashboard) {
@@ -401,10 +402,10 @@ private fun UserMainScreen(
 
             composable(AppRoute.Facilities.route) {
                 // Danh sách phòng thật: ViewModel -> Repository -> GET /api/facilities
-                val facilitiesViewModel: FacilitiesViewModel = viewModel(factory = FacilitiesViewModel.Factory)
+                val facilitiesViewModel: FacilitiesViewModel = viewModel(factory = CampusViewModels.facilities)
                 val facilitiesState by facilitiesViewModel.uiState.collectAsStateWithLifecycle()
                 // Lọc phòng còn trống theo ngày + giờ: B01 availability cho từng phòng
-                val freeRoomsViewModel: FreeRoomsViewModel = viewModel(factory = FreeRoomsViewModel.Factory)
+                val freeRoomsViewModel: FreeRoomsViewModel = viewModel(factory = CampusViewModels.freeRooms)
                 RefreshWhileVisible(facilitiesViewModel::load)
                 UserFacilitiesScreen(
                     userName = user.fullName,
@@ -461,20 +462,6 @@ private fun UserMainScreen(
                     onBackClick = { switchToTab(AppRoute.Home.route) },
                     onLogoutClick = onLogout
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun RefreshWhileVisible(refresh: () -> Unit) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val latest by rememberUpdatedState(refresh)
-    LaunchedEffect(lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) {
-                latest()
-                delay(60_000L)
             }
         }
     }

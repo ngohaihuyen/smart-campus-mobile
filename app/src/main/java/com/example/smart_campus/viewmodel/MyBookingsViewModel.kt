@@ -2,12 +2,9 @@ package com.example.smart_campus.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.smart_campus.data.repository.BookingRepository
 import com.example.smart_campus.data.repository.FacilityRepository
 import com.example.smart_campus.model.dto.Booking
-import com.example.smart_campus.model.network.RetrofitClient
 import com.example.smart_campus.ui.Request
 import com.example.smart_campus.ui.theme.screen_user.UserReservationUiModel
 import com.example.smart_campus.ui.theme.screen_user.canCancelAt
@@ -16,7 +13,6 @@ import com.example.smart_campus.ui.theme.screen_user.toUiModel
 import com.example.smart_campus.ui.userMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -52,14 +48,12 @@ class MyBookingsViewModel(
     }
 
     internal suspend fun fetch(): MyBookingsUiState = withContext(Dispatchers.Default) {
-        val rooms = async { facilityRepository.getAllFacilities() }
-        val bookings = bookingRepository.getMyBookings()
-        // B03 includes the room name even if the facilities service is unavailable.
-        val facilities = rooms.await().getOrNull().orEmpty().associate { it.facilityId to it.toUiModel() }
+        val (bookings, rooms) = loadUserBookingData(bookingRepository, facilityRepository)
+        val facilities = rooms.orEmpty().associate { it.facilityId to it.toUiModel() }
         bookings.fold(
             onSuccess = { list ->
                 val timestamp = now()
-                val mine = list.filter { it.userId == userId }.distinctBy { it.bookingId }
+                val mine = list.forUser(userId)
                 MyBookingsUiState.Success(mine.map { it.toReservation(facilities[it.facilityId], timestamp) })
             },
             onFailure = { MyBookingsUiState.Error(it.userMessage(Request.BOOKINGS)) }
@@ -108,18 +102,5 @@ class MyBookingsViewModel(
 
     fun onMessageShown() {
         _message.value = null
-    }
-
-    companion object {
-        fun factory(userId: String, onCancelled: (Booking) -> Unit) = viewModelFactory {
-            initializer {
-                MyBookingsViewModel(
-                    userId,
-                    BookingRepository(RetrofitClient.apiService),
-                    FacilityRepository(RetrofitClient.apiService),
-                    onCancelled,
-                )
-            }
-        }
     }
 }

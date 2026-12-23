@@ -5,12 +5,21 @@ import com.example.smart_campus.data.repository.ApiException
 import com.example.smart_campus.model.Role
 import com.example.smart_campus.model.dto.*
 import com.example.smart_campus.model.network.ApiService
+import com.example.smart_campus.viewmodel.AccountsUiState
+import com.example.smart_campus.viewmodel.AdminCompletion
+import com.example.smart_campus.viewmodel.AdminSnapshot
+import com.example.smart_campus.viewmodel.AdminViewModel
+import com.example.smart_campus.viewmodel.adminRow
+import com.example.smart_campus.viewmodel.request
 import com.google.gson.Gson
 import com.google.gson.JsonParser
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.yield
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -163,13 +172,96 @@ class AdminIntegrationTest {
                 }
             }
         }
-        val store = AdminStore(repo, this)
-        store.refresh()
-        withTimeout(5000) { while (store.snapshot == null) yield() }
-        repeat(2) { store.review("1", null) { fail("Unconfirmed review") } }
-        withTimeout(5000) { while (store.snapshot?.bookings?.first()?.status != BookingStatus.CANCELLED) yield() }
+        val vm = AdminViewModel(repo, this)
+        vm.refresh()
+        withTimeout(5000) { vm.uiState.first { it.snapshot != null } }
+        repeat(2) { vm.review("1", null) }
+        val state = withTimeout(5000) {
+            vm.uiState.first { it.snapshot?.bookings?.single()?.status == BookingStatus.CANCELLED }
+        }
         assertEquals(1, writes.get())
-        assertNotNull(store.notice)
-        assertFalse(store.saving)
+        assertNotNull(state.notice)
+        assertFalse(state.saving)
+        assertNull(state.completion)
+        vm.dismissNotice()
+        assertNull(vm.uiState.value.notice)
+    }
+
+    @Test fun confirmedReviewSurvivesRefreshFailureAndIsConsumedOnce() = runBlocking {
+        val writes = AtomicInteger()
+        val repo = repository { req ->
+            when {
+                req.method == "PATCH" -> {
+                    writes.incrementAndGet()
+                    pending.copy(status = "APPROVED")
+                }
+                req.url.encodedPath.endsWith("/facilities") -> PageResponse(listOf(room), 1, 100, 1)
+                writes.get() > 0 -> ApiError("DATABASE_BUSY")
+                else -> PageResponse(listOf(pending), 1, 100, 1)
+            }
+        }
+        val vm = AdminViewModel(repo, this)
+        vm.refresh()
+        withTimeout(5000) { vm.uiState.first { it.snapshot != null } }
+        vm.review("1", null)
+        val state = withTimeout(5000) { vm.uiState.first { it.loadError != null } }
+        assertEquals(BookingStatus.APPROVED, state.snapshot!!.bookings.single().status)
+        assertEquals(AdminCompletion.Reviewed("1", true), state.completion)
+        assertFalse(state.saving)
+        vm.consumeCompletion()
+        assertNull(vm.uiState.value.completion)
+    }
+
+    @Test fun closingRoomPreservesWarningUntilDismissed() = runBlocking {
+        val closed = room.copy(operationalStatus = "UNAVAILABLE", unavailableReason = "MAINTENANCE")
+        val writes = AtomicInteger()
+        val repo = repository { req ->
+            when {
+                req.method == "DELETE" -> {
+                    writes.incrementAndGet()
+                    FacilityMutationResponse(closed, listOf(pending))
+                }
+                req.url.encodedPath.endsWith("/facilities") ->
+                    PageResponse(listOf(if (writes.get() == 0) room else closed), 1, 100, 1)
+                else -> PageResponse(listOf(pending), 1, 100, 1)
+            }
+        }
+        val vm = AdminViewModel(repo, this)
+        vm.refresh()
+        withTimeout(5000) { vm.uiState.first { it.snapshot != null } }
+        vm.deactivate(room.facilityId)
+        val state = withTimeout(5000) { vm.uiState.first { it.completion == AdminCompletion.Closed } }
+        assertTrue(state.snapshot!!.bookings.single().roomUnavailable)
+        vm.consumeCompletion()
+        assertTrue(vm.uiState.value.notice!!.second.contains("#1 (PENDING)"))
+        vm.dismissNotice()
+        assertNull(vm.uiState.value.notice)
+    }
+
+    @Test fun directoryCancelsOldSearchAndResetsAnEmptyLaterPage() = runBlocking {
+        val requests = AtomicInteger()
+        val repo = repository { req ->
+            requests.incrementAndGet()
+            val page = req.url.queryParameter("page")!!.toInt()
+            PageResponse(emptyList<User>(), page, 20, 0)
+        }
+        val vm = AdminViewModel(repo, this)
+        val old = launch(start = CoroutineStart.UNDISPATCHED) { vm.accounts("old", null, 1).first() }
+        old.cancelAndJoin()
+        assertEquals(0, requests.get())
+        assertEquals(AccountsUiState.ResetPage, vm.accounts("", null, 2).first())
+        val empty = vm.accounts("", null, 1).first() as AccountsUiState.Loaded
+        assertEquals(0, empty.accounts.total)
+        assertEquals(2, requests.get())
+    }
+
+    @Test fun accountErrorCanBeRetried() = runBlocking {
+        val requests = AtomicInteger()
+        val repo = repository {
+            if (requests.incrementAndGet() == 1) ApiError("FORBIDDEN") else PageResponse(emptyList<User>(), 1, 20, 0)
+        }
+        val directory = AdminViewModel(repo, this).accounts("", null, 1)
+        assertTrue(directory.first() is AccountsUiState.Error)
+        assertTrue(directory.first() is AccountsUiState.Loaded)
     }
 }

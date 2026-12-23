@@ -1,16 +1,12 @@
 package com.example.smart_campus.viewmodel
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.smart_campus.data.repository.ApiException
 import com.example.smart_campus.data.repository.BookingRepository
 import com.example.smart_campus.data.repository.FacilityRepository
 import com.example.smart_campus.model.dto.Availability
 import com.example.smart_campus.model.dto.Booking
-import com.example.smart_campus.model.network.RetrofitClient
 import com.example.smart_campus.ui.Request
 import com.example.smart_campus.ui.theme.screen_user.OccupiedRange
 import com.example.smart_campus.ui.theme.screen_user.SlotState
@@ -254,15 +250,6 @@ class FacilityDetailsViewModel(
     }
 
     private fun readyDay(): DayAvailability? = (_availability.value as? AvailabilityUiState.Ready)?.day
-
-    companion object {
-        fun factory(facilityId: String, onCreated: (Booking) -> Unit, search: RoomSearch?): ViewModelProvider.Factory = viewModelFactory {
-            initializer {
-                val api = RetrofitClient.apiService
-                FacilityDetailsViewModel(facilityId, BookingRepository(api), FacilityRepository(api), onCreated, search)
-            }
-        }
-    }
 }
 
 internal fun DayAvailability.allows(selection: TimeSelection): Boolean =

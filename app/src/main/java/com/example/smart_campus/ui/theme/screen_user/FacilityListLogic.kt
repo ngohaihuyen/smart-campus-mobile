@@ -5,6 +5,19 @@ import com.example.smart_campus.model.dto.Facility
 import java.text.Collator
 import java.util.Locale
 
+data class UserFacilityUiModel(
+    val id: String,
+    val name: String,
+    val category: String,
+    val capacity: Int,
+    val location: String,
+    val description: String,
+    val isAvailableToday: Boolean = true,      // operationalStatus == ACTIVE
+    val coverTint: Color = Color(0xFFD9E6E8),
+    val teacherOnly: Boolean = false,          // accessPolicy == TEACHER_ONLY
+    val statusNote: String? = null             // lý do khi phòng UNAVAILABLE
+)
+
 // Nhãn bộ lọc trên màn Facilities
 const val ALL_CATEGORIES = "All Spaces"
 const val ANY_CAPACITY = "Any Capacity"

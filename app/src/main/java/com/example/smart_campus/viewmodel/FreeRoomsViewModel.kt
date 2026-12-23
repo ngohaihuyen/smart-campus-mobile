@@ -1,10 +1,7 @@
 package com.example.smart_campus.viewmodel
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.smart_campus.data.repository.BookingRepository
-import com.example.smart_campus.model.network.RetrofitClient
 import com.example.smart_campus.ui.theme.screen_user.dateParam
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -46,12 +43,6 @@ class FreeRoomsViewModel(private val repository: BookingRepository) : ViewModel(
             FreeRoomsState.Error("Could not check availability. Tap Apply Filters to retry.")
         } else {
             FreeRoomsState.Ready(results.filter { it.second.getOrNull() == true }.map { it.first }.toSet(), failed)
-        }
-    }
-
-    companion object {
-        val Factory = viewModelFactory {
-            initializer { FreeRoomsViewModel(BookingRepository(RetrofitClient.apiService)) }
         }
     }
 }
