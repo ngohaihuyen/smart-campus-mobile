@@ -7,8 +7,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.smart_campus.ui.BookingHistoryButton
 
 enum class BookingFilter { PENDING, APPROVED, REJECTED, CANCELLED, ALL }
 
@@ -51,17 +50,7 @@ fun AdminBookingScreen(
         contentPadding = PaddingValues(bottom = 20.dp)) {
         item {
             AdminHeader("Booking", "Review and approve room reservations") {
-                OutlinedButton(
-                    onClick = onOpenHistory,
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = .65f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                ) {
-                    Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("History", fontSize = 12.sp)
-                }
+                BookingHistoryButton(onClick = onOpenHistory)
             }
         }
         item {

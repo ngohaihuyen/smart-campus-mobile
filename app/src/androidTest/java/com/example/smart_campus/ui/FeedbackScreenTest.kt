@@ -14,6 +14,7 @@ import com.example.smart_campus.viewmodel.DayAvailability
 import com.example.smart_campus.viewmodel.MyBookingsUiState
 import com.example.smart_campus.viewmodel.TimeSelection
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -56,6 +57,29 @@ class FeedbackScreenTest {
             }
         }
         compose.onNodeWithText(action).performScrollTo().performClick()
+    }
+
+    @Test fun myBookingsOpensHistoryFromBelowTheTitleAndReturns() {
+        val history = mutableStateOf(false)
+        compose.setContent {
+            SmartCampusTheme {
+                MyBookingsScreen(
+                    userName = "Mai",
+                    uiState = MyBookingsUiState.Success(emptyList()),
+                    history = history.value,
+                    onHistory = { history.value = true },
+                    onBackClick = { history.value = false }
+                )
+            }
+        }
+        val title = compose.onNodeWithText("My Bookings").getUnclippedBoundsInRoot()
+        val action = compose.onNodeWithText("History").assertHasClickAction()
+        val button = action.getUnclippedBoundsInRoot()
+        assertTrue(button.top >= title.bottom && button.left > title.left)
+        action.performScrollTo().performClick()
+        compose.onNodeWithText("Booking History").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("My Bookings").assertIsDisplayed()
     }
 
     @Test fun approvalShowsWhoWhatAndWhenAndCancelDoesNotApprove() {

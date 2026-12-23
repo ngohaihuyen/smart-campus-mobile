@@ -15,13 +15,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.AccountCircle
-import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,10 +34,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.smart_campus.ui.BookingHistoryButton
 import com.example.smart_campus.ui.BookingHistoryDetails
 import com.example.smart_campus.ui.BookingHistoryHeader
 import com.example.smart_campus.ui.BookingHistoryScreen
 import com.example.smart_campus.ui.CampusDialog
+import com.example.smart_campus.ui.CampusHeaderTitle
 import com.example.smart_campus.ui.RetryPanel
 import com.example.smart_campus.ui.theme.*
 import com.example.smart_campus.viewmodel.MyBookingsUiState
@@ -211,13 +211,6 @@ fun MyBookingsScreen(
                         )
                     }
 
-                    TextButton(onClick = onHistory) {
-                        Icon(Icons.Filled.History, contentDescription = null, tint = Color.White,
-                            modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("History", color = Color.White, fontWeight = FontWeight.SemiBold)
-                    }
-
                     Row(
                         modifier = Modifier
                             .height(34.dp)
@@ -245,21 +238,11 @@ fun MyBookingsScreen(
                     }
                 }
 
-                Icon(
-                    imageVector = Icons.Rounded.EventAvailable,
-                    contentDescription = "My Bookings Icon",
-                    tint = Color.White,
-                    modifier = Modifier.size(38.dp)
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "My Bookings",
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(Modifier.height(17.dp))
+                CampusHeaderTitle("My Bookings", "Manage your reservations") {
+                    BookingHistoryButton(onClick = onHistory)
+                }
+                Spacer(Modifier.height(14.dp))
 
                 // Thẻ tìm kiếm & dải tab trạng thái
                 Surface(

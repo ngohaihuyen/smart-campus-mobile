@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.smart_campus.ui.CampusHeaderTitle
 
 internal object AdminColors {
     val Teal = Color(0xFF166F73)
@@ -226,24 +227,7 @@ internal fun AdminHeader(
             }
         }
         Spacer(Modifier.height(17.dp))
-        Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        if (subtitleAction == null) {
-            Text(subtitle, color = Color.White.copy(alpha = .75f), fontSize = 11.sp)
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    subtitle,
-                    modifier = Modifier.weight(1f),
-                    color = Color.White.copy(alpha = .75f),
-                    fontSize = 11.sp
-                )
-                subtitleAction()
-            }
-        }
+        CampusHeaderTitle(title, subtitle, subtitleAction)
     }
 }
 
