@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewModelScope
 import com.example.smart_campus.data.local.SessionState
 import com.example.smart_campus.data.repository.AuthRepository
+import com.example.smart_campus.model.network.CampusServer
+import com.example.smart_campus.model.network.campusUrl
 import com.example.smart_campus.ui.Request
 import com.example.smart_campus.ui.userMessage
 import kotlinx.coroutines.Job
@@ -27,7 +29,8 @@ sealed interface LoginUiState {
  * View -> ViewModel -> Repository -> Retrofit -> POST /api/auth/login.
  * Backend quyết định domain được phép và vai trò của tài khoản.
  */
-class LoginViewModel(
+class LoginViewModel internal constructor(
+    private val server: CampusServer,
     private val repository: AuthRepository,
 ) : ViewModel() {
 
@@ -35,6 +38,17 @@ class LoginViewModel(
     val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
 
     val session = repository.session
+    internal val serverUrl = server.url
+
+    internal suspend fun changeServer(input: String): Boolean {
+        val candidate = campusUrl(input) ?: return false
+        val changed = server.connect(candidate) {
+            session.value == SessionState.LoggedOut && _uiState.value !is LoginUiState.Loading
+        }
+        if (changed) onStateHandled()
+        return changed
+    }
+
     private var checking: Job? = null
 
     // The admin tabs share one store across rotations. Clear it even on a background 401.

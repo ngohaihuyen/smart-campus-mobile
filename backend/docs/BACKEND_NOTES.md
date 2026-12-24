@@ -92,10 +92,9 @@ Android nên xử lý tập trung ở **một chỗ** (OkHttp Interceptor):
    Android emulator:    http://10.0.2.2:3000/api
    Phone on same Wi-Fi: http://192.168.1.242:3000/api
    ```
-3. **Base URL trong Retrofit** (phải kết thúc bằng `/`):
-   - Emulator chạy trên **cùng laptop** với backend: `http://10.0.2.2:3000/api/`
-   - Điện thoại thật hoặc emulator ở laptop khác: `http://<IP-laptop-backend>:3000/api/`.
-     IP này có thể đổi khi đổi Wi-Fi, nên để trong `BuildConfig`/`local.properties`, đừng hard-code.
+3. Tại màn hình đăng nhập Android, mở **Server** rồi nhấn **Test & save** sau khi chọn địa chỉ.
+   - Emulator trên cùng laptop dùng **Use Android Emulator**.
+   - Máy thật dùng IP hoặc cả URL ở dòng **Phone on same Wi-Fi**. Khi IP đổi, đăng xuất để đặt lại.
 4. **Mở cổng 3000 trên Windows Firewall** (chỉ cần một lần, PowerShell chạy bằng quyền Administrator):
    ```powershell
    New-NetFirewallRule -DisplayName "Smart Campus API 3000" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow -Profile Private
@@ -275,7 +274,7 @@ Nếu nhóm muốn quay lại STAFF hoặc tên cột cũ thì phải sửa sche
 
 ## 8. Tài khoản mẫu (seed.sql)
 
-Mật khẩu chung: `CampusDemo123!`
+Xem thông tin tài khoản thử nghiệm trong [seed.sql](../../database/seed.sql).
 
 | Email | Role |
 | --- | --- |

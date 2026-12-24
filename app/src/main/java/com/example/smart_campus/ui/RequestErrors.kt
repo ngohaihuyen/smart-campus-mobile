@@ -21,6 +21,7 @@ internal fun Throwable.userMessage(request: Request): String {
     val api = this as? ApiException
     val write = request == Request.BOOK || request == Request.CANCEL || request == Request.SAVE
     if (this is IOException || api?.cause is IOException) {
+        if (request == Request.LOGIN) return "Cannot reach the server. Check Wi-Fi and the server address below."
         return if (write) request.fallback else "Check your internet connection."
     }
     return when (api?.code) {

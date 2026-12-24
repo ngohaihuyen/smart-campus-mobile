@@ -8,7 +8,7 @@ import androidx.security.crypto.MasterKey
 import com.example.smart_campus.model.dto.User
 
 /** lưu JWT + thông tin user, mã hóa bằng Android Keystore. Chỉ làm việc đọc/ghi, không có logic phiên. */
-internal class TokenStorage(context: Context) : SessionStorage {
+internal class TokenStorage(context: Context, private val serverAddress: () -> String) : SessionStorage {
     private val prefs: SharedPreferences = createPrefs(context.applicationContext)
 
     init {
@@ -18,6 +18,7 @@ internal class TokenStorage(context: Context) : SessionStorage {
 
     override fun save(session: SavedSession) {
         prefs.edit {
+            putString(KEY_SERVER, serverAddress())
             putString(KEY_TOKEN, session.token)
             putLong(KEY_EXPIRES_AT, session.expiresAt)
             putString(KEY_USER_ID, session.user.id)
@@ -30,6 +31,8 @@ internal class TokenStorage(context: Context) : SessionStorage {
 
     override fun read(): SavedSession? {
         return try {
+            // Require a fresh login for legacy tokens and mismatched servers.
+            if (prefs.getString(KEY_SERVER, null) != serverAddress()) return null
             val token = prefs.getString(KEY_TOKEN, null) ?: return null
             val user = User(
                 prefs.getString(KEY_USER_ID, null) ?: return null,
@@ -50,6 +53,7 @@ internal class TokenStorage(context: Context) : SessionStorage {
 
     private companion object {
         const val FILE = "smart_campus_session"
+        const val KEY_SERVER = "server_address"
         const val KEY_TOKEN = "access_token"
         const val KEY_EXPIRES_AT = "expires_at_millis"
         const val KEY_USER_ID = "user_id"

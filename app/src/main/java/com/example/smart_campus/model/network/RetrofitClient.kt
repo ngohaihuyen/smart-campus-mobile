@@ -14,24 +14,25 @@ import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
 
 object RetrofitClient {
-    // Mặc định trỏ tới localhost của máy host khi chạy Android Emulator.
-    // Khi chạy máy thật, dùng IP của máy chạy backend trên cùng Wi-Fi và chỉ giữ thay đổi ở local.
-    private const val DEFAULT_BASE_URL = "http://10.0.2.2:3000/api/"
+    internal lateinit var server: CampusServer
+        private set
 
-    private var baseUrl: String = DEFAULT_BASE_URL
     lateinit var sessions: SessionManager
         private set
 
     val gson: Gson = Gson()
 
     @Synchronized
-    fun init(context: Context, customBaseUrl: String? = null) {
+    fun init(context: Context) {
         // Activity recreation must keep the same instance used by OkHttp.
         if (::sessions.isInitialized) return
-        sessions = SessionManager(TokenStorage(context.applicationContext))
-        if (!customBaseUrl.isNullOrBlank()) {
-            baseUrl = if (customBaseUrl.endsWith("/")) customBaseUrl else "$customBaseUrl/"
-        }
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences("campus_server", Context.MODE_PRIVATE)
+        server = CampusServer(
+            saved = prefs.getString("address", null),
+            persist = { prefs.edit().putString("address", it).apply() }
+        )
+        sessions = SessionManager(TokenStorage(app) { server.url.value.address })
     }
 
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
@@ -44,6 +45,7 @@ object RetrofitClient {
 
     private val okHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .followRedirects(false)
             .addInterceptor(AuthInterceptor(sessions))
             .addInterceptor(loggingInterceptor)
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -54,8 +56,8 @@ object RetrofitClient {
 
     private val retrofit: Retrofit by lazy {
         Retrofit.Builder()
-            .baseUrl(baseUrl)
-            .client(okHttpClient)
+            .baseUrl(server.url.value)
+            .callFactory { request -> okHttpClient.newCall(server.route(request)) }
             .addConverterFactory(GsonConverterFactory.create(gson))
             .build()
     }

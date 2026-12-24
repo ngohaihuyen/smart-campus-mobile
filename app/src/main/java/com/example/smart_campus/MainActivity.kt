@@ -31,7 +31,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Khởi tạo Retrofit (Base URL mặc định http://10.0.2.2:3000/api/ cho Android Emulator)
         RetrofitClient.init(applicationContext)
         if (savedInstanceState == null) pendingBooking.value = intent.bookingLink()
         askLocalNetworkPermissionIfNeeded()

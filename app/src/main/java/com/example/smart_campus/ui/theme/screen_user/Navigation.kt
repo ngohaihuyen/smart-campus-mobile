@@ -26,6 +26,7 @@ import com.example.smart_campus.data.local.SessionState
 import com.example.smart_campus.model.Role
 import com.example.smart_campus.model.User
 import com.example.smart_campus.model.dto.Booking
+import com.example.smart_campus.model.network.address
 import com.example.smart_campus.notifications.BookingLink
 import com.example.smart_campus.notifications.clearBookingNotifications
 import com.example.smart_campus.notifications.rememberBookingNotifications
@@ -102,16 +103,22 @@ internal fun AppNavGraph(link: BookingLink?, onLinkConsumed: () -> Unit) {
     // Removing the signed-in graph also drops its navigation history on logout or 401.
     when (val state = session) {
         SessionState.LoggedOut -> {
-            val domains by produceState(emptyList<String>(), vm, lifecycle) {
-                lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { value = vm.emailDomains() }
+            val server by vm.serverUrl.collectAsStateWithLifecycle()
+            // Drop any typed credentials and stale domain hints when the destination changes.
+            key(server) {
+                val domains by produceState(emptyList<String>(), vm, lifecycle) {
+                    lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { value = vm.emailDomains() }
+                }
+                LoginScreen(
+                    onLoginClick = vm::login,
+                    allowedEmailDomains = domains,
+                    isLoading = loginState is LoginUiState.Loading,
+                    errorMessage = (loginState as? LoginUiState.Error)?.message,
+                    onClearError = vm::onStateHandled,
+                    serverAddress = server.address,
+                    onConnect = vm::changeServer
+                )
             }
-            LoginScreen(
-                onLoginClick = vm::login,
-                allowedEmailDomains = domains,
-                isLoading = loginState is LoginUiState.Loading,
-                errorMessage = (loginState as? LoginUiState.Error)?.message,
-                onClearError = vm::onStateHandled
-            )
         }
         SessionState.Checking -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
@@ -121,7 +128,7 @@ internal fun AppNavGraph(link: BookingLink?, onLinkConsumed: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            RetryPanel("Could not verify your session. Check your connection.", vm::restore)
+            RetryPanel("Could not verify your session. Check Wi-Fi or log out to change servers.", vm::restore)
             TextButton(onClick = vm::logout) { Text("Log out") }
         }
         is SessionState.LoggedIn -> key(state.user.id, state.user.role) {

@@ -42,7 +42,9 @@ fun LoginScreen(
     isLoading: Boolean = false,
     allowedEmailDomains: List<String> = emptyList(),
     errorMessage: String? = null,
-    onClearError: () -> Unit = {}
+    onClearError: () -> Unit = {},
+    serverAddress: String = "",
+    onConnect: (suspend (String) -> Boolean)? = null
 ) {
     var email by remember { mutableStateOf("") }
     var emailError by remember { mutableStateOf(false) }
@@ -290,6 +292,9 @@ fun LoginScreen(
             fontSize = 12.sp
         )
 
+        if (onConnect != null) {
+            ServerSettings(serverAddress, enabled = !isLoading, onConnect = onConnect)
+        }
         Spacer(modifier = Modifier.height(8.dp))
 
     }

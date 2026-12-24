@@ -17,7 +17,7 @@ class ApiException(
 ) : Exception(message, cause)
 
 internal const val CONNECTION_ERROR =
-    "Không kết nối được tới server. Kiểm tra backend đã chạy (npm run dev) và Base URL trong RetrofitClient."
+    "Không kết nối được tới server. Kiểm tra kết nối và địa chỉ Server ở màn hình đăng nhập."
 
 // Catch only transport, decoding and API errors. Cancellation belongs to the caller.
 internal suspend fun <T> apiResult(

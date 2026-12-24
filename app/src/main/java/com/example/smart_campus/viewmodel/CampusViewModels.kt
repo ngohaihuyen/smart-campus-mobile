@@ -18,7 +18,7 @@ internal object CampusViewModels {
     fun photoLoader() = FacilityPhotoLoader(RetrofitClient.apiService)
 
     val login = viewModelFactory {
-        initializer { LoginViewModel(AuthRepository(RetrofitClient.apiService, RetrofitClient.sessions)) }
+        initializer { LoginViewModel(RetrofitClient.server, AuthRepository(RetrofitClient.apiService, RetrofitClient.sessions)) }
     }
 
     val admin = viewModelFactory {

@@ -29,6 +29,7 @@ import com.example.smart_campus.R
 import com.example.smart_campus.data.local.SessionState
 import com.example.smart_campus.model.dto.Booking
 import com.example.smart_campus.model.network.RetrofitClient
+import com.example.smart_campus.model.network.address
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -96,6 +97,7 @@ internal fun Context.testBookingChannel(): Boolean {
 internal class BookingNotifications(private val context: Context, private val owner: String) {
     private val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
     private val prefs = context.getSharedPreferences("booking_updates", Context.MODE_PRIVATE)
+    private val cursorKey = "${RetrofitClient.server.url.value.address}_$owner"
     private val updates = BookingUpdates(RetrofitClient.apiService)
     private var revision = 0L
 
@@ -122,16 +124,16 @@ internal class BookingNotifications(private val context: Context, private val ow
 
     suspend fun refresh() = polling.withLock {
         if (!enabled()) return
-        val previous = if (prefs.contains("time_$owner")) ReviewCursor(
-            prefs.getLong("time_$owner", 0), prefs.getStringSet("ids_$owner", emptySet()).orEmpty()
+        val previous = if (prefs.contains("time_$cursorKey")) ReviewCursor(
+            prefs.getLong("time_$cursorKey", 0), prefs.getStringSet("ids_$cursorKey", emptySet()).orEmpty()
         ) else null
         // Discard an older response arriving after a user action such as cancellation.
         val before = revision
         val next = updates.poll(owner, previous) { revision == before && post(it) }
         if (next != null && next != previous) {
             prefs.edit {
-                putLong("time_$owner", next.second)
-                putStringSet("ids_$owner", next.ids)
+                putLong("time_$cursorKey", next.second)
+                putStringSet("ids_$cursorKey", next.ids)
             }
         }
     }
