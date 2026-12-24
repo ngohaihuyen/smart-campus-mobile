@@ -1,18 +1,18 @@
 # Smart Campus
 
-Ứng dụng Android để tìm phòng, đặt lịch và duyệt yêu cầu đặt phòng. Nhóm dùng nhánh `main` để chạy thử. Mỗi người chạy MySQL và backend trên laptop của mình, sau đó mở app bằng Android Studio.
+Mỗi người chạy MySQL và backend trên laptop của mình, sau đó mở app bằng Android Studio.
 
-- **Lần đầu chạy trên máy này** — làm lần lượt từ bước 1 đến bước 6.
-- **Đã chạy được bản cũ** — cập nhật code ở bước 1, giữ nguyên database và `backend/.env`, rồi làm từ bước 4.
+- **Lần đầu run trên máy** — làm lần lượt từ step 1 -> step 6
+- **Đã chạy được bản cũ** — cập nhật code ở step 1, giữ nguyên database và `backend/.env`, rồi làm từ step 4.
 - **Chỉ muốn mở lại app** — xem [Những lần chạy sau](#những-lần-chạy-sau).
 
-Không cần tải APK hay sửa IP trong `RetrofitClient.kt`. Bạn chọn máy chạy backend ngay trên màn hình đăng nhập.
+Không cần tải APK hay sửa IP trong `RetrofitClient.kt`. Chọn máy chạy backend ngay trên màn hình login
 
-## 1. Lấy code từ GitHub
+## 1. Pull code từ GitHub
 
 ### Chưa có project
 
-Cài Git. Mở Terminal trên macOS hoặc PowerShell trên Windows tại thư mục muốn lưu project, rồi chạy lệnh sau.
+Cài Git. Mở Terminal trên macOS hoặc PowerShell trên Windows tại thư mục muốn lưu project, rồi chạy lệnh sau
 
 ```sh
 git clone --branch main https://github.com/ngohaihuyen/smart-campus-mobile.git
@@ -21,7 +21,8 @@ cd smart-campus-mobile
 
 ### Đã có project
 
-Mở Terminal ở thư mục gốc của project (nơi có `app`, `backend`, `database` và `gradlew`). Chạy `git status` trước. Nếu có file đang sửa, hãy commit trên nhánh đang làm hoặc dùng `git stash push -u -m "Backup before main"` để cất tạm. Phần đã cất vẫn nằm trong `git stash list`.
+Mở Terminal ở thư mục gốc của project (nơi có `app`, `backend`, `database` và `gradlew`). Chạy `git status` trước. Nếu có file đang sửa, 
+hãy commit trên nhánh đang làm hoặc dùng `git stash push -u -m "Backup before main"` để cất tạm. Phần đã cất vẫn nằm trong `git stash list`.
 
 ```sh
 git fetch origin
@@ -33,16 +34,16 @@ Nếu một lệnh báo lỗi, dừng ở lệnh đó. Dùng `git branch --show-
 
 ## 2. Tạo database lần đầu
 
-Cài **MySQL Server 8** và **MySQL Workbench**. Bật MySQL Server rồi mở Workbench và kết nối tới MySQL trên máy bạn. Ghi nhớ tên tài khoản, mật khẩu và cổng kết nối để dùng ở bước 3.
+Cài **MySQL Server 8** và **MySQL Workbench**. Bật MySQL Server rồi mở Workbench và kết nối tới MySQL trên máy bạn. Ghi nhớ tên tài khoản, mật khẩu root và cổng kết nối để dùng ở step 3
 
-**Nếu đã có database `smart_campus` của dự án, bỏ qua bước này.** Hai file dưới đây tạo bảng và thêm dữ liệu ban đầu, chỉ chạy một lần trên máy mới.
+**Nếu đã có database `smart_campus` của project, bỏ qua bước này.** Hai file dưới đây tạo bảng và thêm dữ liệu ban đầu, chỉ chạy một lần trên máy mới.
 
 1. Trong Workbench, chọn **File → Open SQL Script** và mở [database/schema.sql](database/schema.sql).
 2. Bấm nút tia sét để chạy toàn bộ file. File này tự tạo database `smart_campus`.
 3. Mở [database/seed.sql](database/seed.sql) rồi chạy toàn bộ file tương tự.
 4. Xem bảng kết quả cuối cùng. Nếu vừa tạo mới, bạn sẽ thấy **4 tài khoản, 5 phòng và 5 lịch đặt**.
 
-## 3. Cấu hình backend lần đầu
+## 3. Config backend lần đầu
 
 Cài **Node.js 22 hoặc 24 LTS** (đã kèm npm). Mở thư mục `backend`. Nếu chưa có `.env` thì sao chép [`.env.example`](backend/.env.example) thành `.env` ngay bên cạnh.
 
@@ -66,7 +67,7 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 
 Lưu file. Không gửi `.env` cho người khác hoặc đưa lên GitHub.
 
-## 4. Chạy backend
+## 4. Run backend
 
 Mở một tab Terminal mới ở thư mục gốc của project. Đảm bảo MySQL đang chạy.
 
@@ -92,7 +93,7 @@ Mở [http://localhost:3000/api/health](http://localhost:3000/api/health) trên 
 
 ## 5. Mở app trong Android Studio
 
-1. Chọn **File → Open** và mở thư mục gốc của project, nơi có `settings.gradle.kts`. Nếu project đang mở, nhấn **Sync Now** khi Android Studio yêu cầu.
+1. Chọn **File → Open** và mở thư mục gốc của project, chỗ có `settings.gradle.kts`. Nếu project đang mở, nhấn **Sync Now** khi Android Studio yêu cầu.
 2. Trong **Tools → SDK Manager**, kiểm tra đã cài **Android SDK Platform 37**. Đợi Gradle sync xong.
 3. Chọn cấu hình **app**. Dùng máy ảo trong **Device Manager** hoặc cắm điện thoại Android 7.0 trở lên qua USB, bật **USB debugging** và cho phép kết nối với laptop.
 4. Chọn thiết bị rồi nhấn **Run ▶**. Nếu Android hỏi quyền truy cập mạng cục bộ, chọn **Cho phép**.
